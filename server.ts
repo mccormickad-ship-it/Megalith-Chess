@@ -22,8 +22,38 @@ import type {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 3000);
+function parseCliArgs(argv: string[]): { port?: number; host?: string } {
+  let port: number | undefined;
+  let host: string | undefined;
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if ((arg === '--port' || arg === '-p') && argv[i + 1]) {
+      const parsed = Number(argv[i + 1]);
+      if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) {
+        port = parsed;
+      }
+      i += 1;
+    } else if (arg.startsWith('--port=')) {
+      const parsed = Number(arg.slice('--port='.length));
+      if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) {
+        port = parsed;
+      }
+    } else if (arg === '--host' && argv[i + 1]) {
+      host = argv[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--host=')) {
+      host = arg.slice('--host='.length);
+    }
+  }
+
+  return { port, host };
+}
+
+const cliArgs = parseCliArgs(process.argv.slice(2));
 const isProduction = process.env.NODE_ENV === 'production';
+const PORT = cliArgs.port ?? (isProduction ? Number(process.env.PORT || 3000) : 3000);
+const HOST = cliArgs.host ?? '0.0.0.0';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_RE = /^[A-Z0-9]{4}$/;
@@ -684,10 +714,17 @@ async function bootstrap() {
 
   wss.on('close', () => clearInterval(heartbeat));
 
+  wss.on('error', (err) => {
+    console.error('WebSocket server error:', err);
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server, path: '/__vite_hmr' },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -701,9 +738,17 @@ async function bootstrap() {
     }
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, HOST, () => {
     console.log(`Mesoamerican 3D Chess server listening on http://localhost:${PORT}`);
   });
+
+  const shutdown = () => {
+    clearInterval(heartbeat);
+    wss.close();
+    server.close(() => process.exit(0));
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
 
 bootstrap().catch((err) => {
