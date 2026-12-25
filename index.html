@@ -1,23 +1,1295 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#16110e" />
-    <title>Mesoamerican 3D Chess</title>
-    <meta name="description" content="Real-time multiplayer 3D Mesoamerican chess designed for phone-to-phone play with shareable room links, QR codes, and archaeological monument lore." />
-    <meta property="og:title" content="Mesoamerican 3D Chess" />
-    <meta property="og:description" content="Real-time multiplayer 3D Mesoamerican chess designed for phone-to-phone play with shareable room links, QR codes, and archaeological monument lore." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  </head>
-  <body class="bg-[#16110e] text-[#f4efe6] overflow-hidden select-none">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#16110e" />
+  <title>Mesoamerican 3D Chess</title>
+  <meta name="description" content="Real-time multiplayer 3D Mesoamerican chess designed for phone-to-phone play with shareable room links, QR codes, and archaeological monument lore." />
+  <meta property="og:title" content="Mesoamerican 3D Chess" />
+  <meta property="og:description" content="Real-time multiplayer 3D Mesoamerican chess designed for phone-to-phone play with shareable room links, QR codes, and archaeological monument lore." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #16110e;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      color: #f4efe6;
+      user-select: none;
+      overscroll-behavior: none;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-display { font-family: 'Cinzel', Georgia, serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+    canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+    .gallery-surface {
+      background-color: rgba(20, 15, 12, 0.9);
+      border: 1px solid rgba(201, 162, 75, 0.28);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    .gallery-surface-solid {
+      background-color: #1b1410;
+      border: 1px solid rgba(201, 162, 75, 0.3);
+      box-shadow: 0 16px 42px rgba(0, 0, 0, 0.6);
+    }
+    .safe-top { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+    .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+    .scroll-thin { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+    .scroll-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: rgba(201, 162, 75, 0.35); border-radius: 9999px; }
+    .qr-box img, .qr-box canvas { margin: 0 auto; display: block; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Lobby Modal -->
+  <div id="lobby-modal" class="fixed inset-0 z-30 flex items-end sm:items-center justify-center p-3 sm:p-6 pointer-events-none">
+    <div class="gallery-surface-solid pointer-events-auto w-full max-w-md rounded-2xl p-5 sm:p-6 safe-bottom">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <h1 class="font-display text-xl sm:text-2xl font-bold tracking-wide text-[#e8c97a]">Mesoamerican Chess</h1>
+          <p id="lobby-subtitle" class="mt-1 text-xs sm:text-sm text-[#c8bfb0]">Play phone to phone over peer-to-peer WebRTC or pass one device around the table.</p>
+        </div>
+        <button id="btn-lobby-qr" type="button" aria-label="Show QR code" class="min-h-[44px] min-w-[44px] rounded-xl border border-[#c9a24b]/30 bg-[#120d0a] text-[#e8c97a] hover:border-[#c9a24b] flex items-center justify-center shrink-0 text-xs font-mono-code font-semibold">QR</button>
+      </div>
+
+      <div id="lobby-qr-view" class="hidden space-y-3.5">
+        <div class="flex flex-col items-center justify-center p-4 rounded-xl bg-[#f4efe6]">
+          <div id="lobby-qr-canvas" class="qr-box"></div>
+          <span id="lobby-qr-url" class="mt-2.5 font-mono-code text-[10px] text-[#4b3e34] break-all text-center"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-lobby-copy-url" type="button" class="flex-1 min-h-[46px] rounded-xl bg-[#c9a24b] text-[#16110e] text-xs sm:text-sm font-semibold hover:bg-[#d8b461]">Copy Link</button>
+          <button id="btn-lobby-qr-back" type="button" class="min-h-[46px] px-4 rounded-xl border border-[#c9a24b]/30 text-xs sm:text-sm font-medium text-[#d8cfc0] hover:bg-white/5">Back</button>
+        </div>
+      </div>
+
+      <div id="lobby-form-view">
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#120d0a] border border-[#c9a24b]/20 mb-4">
+          <button id="tab-create" type="button" class="min-h-[44px] rounded-lg text-sm font-medium bg-[#c9a24b]/22 text-[#f4efe6] border border-[#c9a24b]/55">New Game</button>
+          <button id="tab-join" type="button" class="min-h-[44px] rounded-lg text-sm font-medium text-[#b5ab9b] border border-transparent hover:text-[#f4efe6]">Join Code</button>
+        </div>
+
+        <form id="lobby-form" class="space-y-3.5">
+          <div>
+            <label for="player-name" class="block text-xs font-medium text-[#c8bfb0] mb-1.5">Your name</label>
+            <input id="player-name" type="text" maxlength="20" placeholder="e.g. Alex" class="w-full min-h-[46px] px-3.5 rounded-xl bg-[#120d0a] border border-[#c9a24b]/25 text-sm text-[#f4efe6] placeholder:text-[#7c7264] focus:outline-none focus:border-[#c9a24b]" />
+          </div>
+
+          <div id="create-side-row">
+            <span class="block text-xs font-medium text-[#c8bfb0] mb-1.5">Choose side</span>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-side="w" type="button" class="side-btn min-h-[44px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border bg-[#c9a24b]/20 border-[#c9a24b] text-[#f4efe6]">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#e8e0d0]"></span>Bone
+              </button>
+              <button data-side="b" type="button" class="side-btn min-h-[44px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border bg-[#120d0a] border-[#c9a24b]/20 text-[#b5ab9b]">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#2fa3a8]"></span>Obsidian
+              </button>
+              <button data-side="random" type="button" class="side-btn min-h-[44px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border bg-[#120d0a] border-[#c9a24b]/20 text-[#b5ab9b]">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#c9a24b]"></span>Random
+              </button>
+            </div>
+          </div>
+
+          <div id="join-code-row" class="hidden">
+            <label for="room-code-input" class="block text-xs font-medium text-[#c8bfb0] mb-1.5">4-character room code</label>
+            <input id="room-code-input" type="text" maxlength="4" placeholder="K9T4" autocapitalize="characters" autocorrect="off" spellcheck="false" class="w-full min-h-[50px] px-4 rounded-xl bg-[#120d0a] border border-[#2fa3a8]/40 font-mono-code text-lg tracking-[0.28em] text-center uppercase text-[#f4efe6] placeholder:text-[#635b50] focus:outline-none focus:border-[#2fa3a8]" />
+          </div>
+
+          <p id="lobby-error" class="hidden text-xs text-[#f08b7d] bg-[#4a1c17]/60 border border-[#e05a47]/40 rounded-lg px-3 py-2"></p>
+
+          <button id="btn-lobby-submit" type="submit" class="w-full min-h-[48px] rounded-xl font-semibold text-sm bg-[#c9a24b] text-[#16110e] hover:bg-[#d8b461] disabled:opacity-45">Create Room &amp; Invite</button>
+        </form>
+
+        <div class="mt-4 pt-3.5 border-t border-[#c9a24b]/20">
+          <button id="btn-start-local" type="button" class="w-full min-h-[44px] rounded-xl border border-[#c9a24b]/25 text-xs sm:text-sm font-medium text-[#d8cfc0] hover:bg-[#c9a24b]/10">Play on this device (Pass &amp; Play)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Bar (Active Game) -->
+  <header id="top-bar" class="hidden fixed top-0 inset-x-0 z-20 px-3 sm:px-4 safe-top pointer-events-none">
+    <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+      <div class="gallery-surface pointer-events-auto rounded-xl px-3 py-2 min-w-0 flex-1 sm:flex-initial">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="turn-swatch" class="w-2.5 h-2.5 rounded-full shrink-0 border border-[#e8e0d0]/50 bg-[#e8e0d0]"></span>
+          <span id="status-line" class="text-xs sm:text-sm font-semibold text-[#f4efe6] truncate">Bone &amp; Gold to move</span>
+        </div>
+        <div id="opponent-line" class="text-[11px] text-[#b5ab9b] truncate mt-0.5">Same-device match</div>
+      </div>
+      <button id="btn-open-share" type="button" class="hidden gallery-surface pointer-events-auto min-h-[48px] px-3 rounded-xl font-mono-code text-xs font-semibold text-[#e8c97a] hover:bg-[#c9a24b]/20 shrink-0 whitespace-nowrap">ROOM</button>
+    </div>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3 max-w-[92vw]">
+    <div id="toast-text" class="gallery-surface-solid rounded-xl px-4 py-2 text-xs font-medium text-[#f4efe6] text-center"></div>
+  </div>
+
+  <!-- Incoming Request Banner -->
+  <div id="request-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-1.5rem)] max-w-sm">
+    <div class="gallery-surface-solid rounded-xl p-3 flex items-center justify-between gap-3">
+      <span id="request-text" class="text-xs font-medium text-[#f4efe6]"></span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-req-decline" type="button" class="min-h-[38px] px-2.5 rounded-lg border border-white/15 text-xs text-[#c8bfb0] hover:bg-white/10">Decline</button>
+        <button id="btn-req-accept" type="button" class="min-h-[38px] px-3 rounded-lg bg-[#2fa3a8] text-[#101c1d] font-semibold text-xs hover:bg-[#3cb7bc]">Accept</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Waiting Invite Button -->
+  <div id="waiting-invite-wrap" class="hidden fixed bottom-[82px] left-1/2 -translate-x-1/2 z-20 px-3 w-full max-w-xs">
+    <button id="btn-waiting-invite" type="button" class="w-full min-h-[46px] rounded-xl bg-[#c9a24b] text-[#16110e] font-semibold text-xs sm:text-sm shadow-lg hover:bg-[#d8b461]">Invite Opponent</button>
+  </div>
+
+  <!-- Game Over Card -->
+  <div id="gameover-panel" class="hidden fixed inset-x-0 bottom-[82px] z-30 flex justify-center px-3 pointer-events-none">
+    <div class="gallery-surface-solid pointer-events-auto w-full max-w-sm rounded-2xl p-4 sm:p-5 text-center space-y-3">
+      <div>
+        <h2 id="gameover-title" class="font-display text-xl font-bold text-[#e8c97a]">Checkmate</h2>
+        <p id="gameover-sub" class="text-xs sm:text-sm text-[#d6cec0] mt-1"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-gameover-lobby" type="button" class="min-h-[46px] rounded-xl border border-[#c9a24b]/30 text-xs font-medium text-[#d6cec0] hover:bg-white/5">Lobby</button>
+        <button id="btn-gameover-rematch" type="button" class="min-h-[46px] rounded-xl bg-[#c9a24b] text-[#16110e] text-xs font-semibold hover:bg-[#d8b461]">Rematch</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lore Sheet -->
+  <div id="sheet-lore" class="hidden fixed inset-x-0 bottom-[76px] sm:bottom-auto sm:top-20 sm:right-4 sm:left-auto z-30 px-3 sm:px-0 pointer-events-none">
+    <div class="gallery-surface-solid pointer-events-auto w-full sm:w-80 max-h-[52dvh] sm:max-h-[calc(100dvh-10rem)] overflow-y-auto scroll-thin rounded-2xl p-4 space-y-3">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="text-[11px] text-[#7ecfd3]">Archaeological Lore</div>
+          <h2 id="lore-title" class="font-display text-base font-bold text-[#e8c97a] leading-snug mt-0.5">Select a Piece</h2>
+        </div>
+        <button data-close-sheet type="button" aria-label="Close lore" class="min-h-[40px] min-w-[40px] -mr-2 -mt-2 rounded-lg text-[#c8bfb0] hover:bg-white/10">&times;</button>
+      </div>
+      <p id="lore-empty" class="text-xs text-[#c8bfb0] leading-relaxed">Tap any carved monument to see its archaeological site, coordinates, era, and history.</p>
+      <div id="lore-body" class="hidden space-y-3">
+        <div id="lore-meta" class="text-xs text-[#c8bfb0]"></div>
+        <div class="space-y-2 pt-2 border-t border-[#c9a24b]/20 text-xs">
+          <div><div class="text-[11px] text-[#9e9485]">Site &amp; Location</div><div id="lore-location" class="text-[#f4efe6] font-medium mt-0.5"></div></div>
+          <div><div class="text-[11px] text-[#9e9485]">Coordinates</div><div id="lore-coords" class="font-mono-code text-[11px] text-[#7ecfd3] mt-0.5"></div></div>
+          <div><div class="text-[11px] text-[#9e9485]">Era</div><div id="lore-era" class="text-[#e8c97a] mt-0.5"></div></div>
+        </div>
+        <p id="lore-desc" class="text-xs text-[#d6cec0] leading-relaxed"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Moves Sheet -->
+  <div id="sheet-moves" class="hidden fixed inset-x-0 bottom-[76px] sm:bottom-auto sm:top-20 sm:right-4 sm:left-auto z-30 px-3 sm:px-0 pointer-events-none">
+    <div class="gallery-surface-solid pointer-events-auto w-full sm:w-80 max-h-[52dvh] sm:max-h-[calc(100dvh-10rem)] flex flex-col rounded-2xl p-4 space-y-3">
+      <div class="flex items-start justify-between gap-3 shrink-0">
+        <div>
+          <h2 class="font-display text-base font-bold text-[#e8c97a]">Moves &amp; Captures</h2>
+          <p id="moves-count" class="text-[11px] text-[#a89e8e] mt-0.5">0 plies played</p>
+        </div>
+        <button data-close-sheet type="button" aria-label="Close moves" class="min-h-[40px] min-w-[40px] -mr-2 -mt-2 rounded-lg text-[#c8bfb0] hover:bg-white/10">&times;</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[#c9a24b]/20 text-xs shrink-0">
+        <div><div class="text-[11px] text-[#9e9485]">Bone lost</div><div id="cap-w" class="font-mono-code text-[#e8e0d0] mt-0.5">—</div></div>
+        <div><div class="text-[11px] text-[#9e9485]">Obsidian lost</div><div id="cap-b" class="font-mono-code text-[#7ecfd3] mt-0.5">—</div></div>
+      </div>
+      <div id="moves-list" class="overflow-y-auto scroll-thin flex-1 pt-2 border-t border-[#c9a24b]/20 font-mono-code text-xs space-y-1"></div>
+    </div>
+  </div>
+
+  <!-- Menu Sheet -->
+  <div id="sheet-menu" class="hidden fixed inset-x-0 bottom-[76px] sm:bottom-auto sm:top-20 sm:right-4 sm:left-auto z-30 px-3 sm:px-0 pointer-events-none">
+    <div class="gallery-surface-solid pointer-events-auto w-full sm:w-72 rounded-2xl p-3 space-y-1">
+      <div class="flex items-center justify-between px-2 pb-1">
+        <span class="text-xs font-semibold text-[#e8c97a]">Match Menu</span>
+        <button data-close-sheet type="button" aria-label="Close menu" class="min-h-[36px] min-w-[36px] rounded-lg text-[#c8bfb0] hover:bg-white/10">&times;</button>
+      </div>
+      <button id="menu-invite" type="button" class="hidden w-full min-h-[44px] px-3 rounded-xl text-left text-sm text-[#f4efe6] hover:bg-white/10">Invite / QR Code</button>
+      <button id="menu-undo" type="button" class="w-full min-h-[44px] px-3 rounded-xl text-left text-sm text-[#f4efe6] hover:bg-white/10 disabled:opacity-40">Undo Last Move</button>
+      <button id="menu-autoflip" type="button" class="hidden w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between text-sm text-[#f4efe6] hover:bg-white/10"><span>Auto-flip camera</span><span id="autoflip-label" class="text-xs text-[#7ecfd3]">On</span></button>
+      <button id="menu-sound" type="button" class="w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between text-sm text-[#f4efe6] hover:bg-white/10"><span>Sound Effects</span><span id="sound-label" class="text-xs text-[#7ecfd3]">On</span></button>
+      <button id="menu-draw" type="button" class="hidden w-full min-h-[44px] px-3 rounded-xl text-left text-sm text-[#f4efe6] hover:bg-white/10">Offer Draw</button>
+      <button id="menu-resign" type="button" class="hidden w-full min-h-[44px] px-3 rounded-xl text-left text-sm text-[#f08b7d] hover:bg-[#4a1c17]/60">Resign Match</button>
+      <div class="pt-1 mt-1 border-t border-[#c9a24b]/20">
+        <button id="menu-leave" type="button" class="w-full min-h-[44px] px-3 rounded-xl text-left text-sm text-[#c8bfb0] hover:bg-white/10">Leave to Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Dock -->
+  <nav id="bottom-dock" class="hidden fixed bottom-0 inset-x-0 z-20 px-3 safe-bottom flex flex-col items-center pointer-events-none">
+    <button id="btn-toggle-dock" type="button" class="gallery-surface pointer-events-auto mb-1 px-3 min-h-[26px] rounded-t-lg rounded-b-sm text-[11px] text-[#c8bfb0] hover:text-[#f4efe6]">Hide controls</button>
+    <div id="dock-inner" class="gallery-surface pointer-events-auto rounded-2xl p-1.5 flex items-center gap-1 max-w-full overflow-x-auto scroll-thin">
+      <button id="cam-side" type="button" class="cam-btn min-h-[44px] px-3 rounded-xl text-xs font-medium bg-[#c9a24b]/25 text-[#f4efe6] border border-[#c9a24b]/55 whitespace-nowrap">My Side</button>
+      <button id="cam-top" type="button" class="cam-btn min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#c8bfb0] border border-transparent hover:bg-white/10 whitespace-nowrap">Top</button>
+      <button id="cam-orbit" type="button" class="cam-btn min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#c8bfb0] border border-transparent hover:bg-white/10 whitespace-nowrap">Orbit</button>
+      <div class="w-px h-6 bg-[#c9a24b]/20 mx-0.5 shrink-0"></div>
+      <button id="dock-lore" type="button" class="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#c8bfb0] border border-transparent hover:bg-white/10 whitespace-nowrap">Lore</button>
+      <button id="dock-moves" type="button" class="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#c8bfb0] border border-transparent hover:bg-white/10 whitespace-nowrap">Moves</button>
+      <button id="dock-menu" type="button" class="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#c8bfb0] border border-transparent hover:bg-white/10 whitespace-nowrap">Menu</button>
+    </div>
+  </nav>
+
+  <!-- Share / QR Modal -->
+  <div id="share-modal" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/65 p-3 sm:p-6">
+    <div class="gallery-surface-solid w-full max-w-sm rounded-2xl p-5 space-y-4 safe-bottom">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="font-display text-lg font-bold text-[#e8c97a]">Invite Opponent</h2>
+          <p class="text-xs text-[#c8bfb0] mt-0.5">Scan with another phone or share the invite link below.</p>
+        </div>
+        <button id="btn-close-share" type="button" aria-label="Close" class="min-h-[40px] min-w-[40px] -mr-1 -mt-1 rounded-lg text-[#c8bfb0] hover:bg-white/10">&times;</button>
+      </div>
+      <div class="flex flex-col items-center justify-center py-4 rounded-xl bg-[#f4efe6]">
+        <div id="share-qr-canvas" class="qr-box"></div>
+        <span id="share-side-label" class="mt-2 font-mono-code text-xs text-[#4b3e34]"></span>
+      </div>
+      <div class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[#120d0a] border border-[#c9a24b]/25">
+        <div>
+          <div class="text-[11px] text-[#9e9485]">Room code</div>
+          <div id="share-room-code" class="font-mono-code text-xl font-semibold tracking-[0.22em] text-[#f4efe6]">----</div>
+        </div>
+        <button id="btn-copy-code" type="button" class="min-h-[42px] px-3 rounded-lg bg-[#c9a24b]/15 border border-[#c9a24b]/40 text-xs font-medium text-[#e8c97a]">Copy</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btn-copy-link" type="button" class="min-h-[46px] rounded-xl border border-[#2fa3a8]/50 bg-[#2fa3a8]/15 text-[#9ee1e4] text-xs font-semibold">Copy Link</button>
+        <button id="btn-native-share" type="button" class="min-h-[46px] rounded-xl bg-[#c9a24b] text-[#16110e] text-xs font-semibold">Share Link</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Promotion Modal -->
+  <div id="promo-modal" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/65 p-3 sm:p-6">
+    <div class="gallery-surface-solid w-full max-w-sm rounded-2xl p-5 space-y-3 safe-bottom">
+      <h2 class="font-display text-lg font-bold text-[#e8c97a]">Promote Pawn</h2>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button data-promo="q" type="button" class="promo-btn min-h-[64px] p-3 rounded-xl bg-[#120d0a] border border-[#c9a24b]/35 hover:border-[#c9a24b] text-left"><div class="text-sm font-semibold text-[#f4efe6]">Queen</div><div class="text-[11px] text-[#b5ab9b]">House of the Governor</div></button>
+        <button data-promo="r" type="button" class="promo-btn min-h-[64px] p-3 rounded-xl bg-[#120d0a] border border-[#c9a24b]/35 hover:border-[#c9a24b] text-left"><div class="text-sm font-semibold text-[#f4efe6]">Rook</div><div class="text-[11px] text-[#b5ab9b]">El Castillo</div></button>
+        <button data-promo="b" type="button" class="promo-btn min-h-[64px] p-3 rounded-xl bg-[#120d0a] border border-[#c9a24b]/35 hover:border-[#c9a24b] text-left"><div class="text-sm font-semibold text-[#f4efe6]">Bishop</div><div class="text-[11px] text-[#b5ab9b]">Temple of Inscriptions</div></button>
+        <button data-promo="n" type="button" class="promo-btn min-h-[64px] p-3 rounded-xl bg-[#120d0a] border border-[#c9a24b]/35 hover:border-[#c9a24b] text-left"><div class="text-sm font-semibold text-[#f4efe6]">Knight</div><div class="text-[11px] text-[#b5ab9b]">Palace of the Jaguars</div></button>
+      </div>
+      <button id="btn-promo-cancel" type="button" class="w-full min-h-[44px] rounded-xl text-xs text-[#b5ab9b] hover:bg-white/5">Cancel</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      const SIDE_LABEL = { w: 'Bone & Gold', b: 'Obsidian & Turquoise' };
+      const PEER_PREFIX = 'meso-chess-v1-';
+      const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const PEER_OPTIONS = {
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
+        }
+      };
+
+      const BACK_RANK_ROSTER = [
+        { type: 'r', variant: 'el_castillo', rank: 'Queenside Rook', monument: 'Temple of Kukulcán (El Castillo)', location: 'Chichén Itzá, Yucatán, Mexico', coords: '20.6829° N, 88.5686° W', era: 'Late Classic / Terminal Maya', desc: 'A 9-tiered stepped pyramid with four steep central staircases designed so the equinox sun casts a descending feathered serpent shadow.' },
+        { type: 'n', variant: 'palace_jaguars', rank: 'Queenside Knight', monument: 'Palace of the Jaguars', location: 'Teotihuacán, State of Mexico', coords: '19.6925° N, 98.8438° W', era: 'Classic Teotihuacán', desc: 'Guardian jaguar-warrior motif inspired by the vibrant murals and carved stone reliefs surrounding the ancient highland metropolis.' },
+        { type: 'b', variant: 'palenque', rank: 'Queenside Bishop', monument: 'Temple of the Inscriptions', location: 'Palenque, Chiapas, Mexico', coords: '17.4848° N, 92.0459° W', era: 'Classic Maya', desc: 'Slender priestly stele figure holding a ceremonial serpent bar, echoing the carved limestone reliefs of Kʼinich Janaabʼ Pakal’s tomb.' },
+        { type: 'q', variant: 'uxmal', rank: 'Queen', monument: 'House of the Governor', location: 'Uxmal, Yucatán, Mexico', coords: '20.3594° N, 89.7714° W', era: 'Puuc Classic Maya', desc: 'Ornate royal figure adorned with a broad collar pectoral, circular medallion, and flaring double-plumed headdress honoring Maya royalty.' },
+        { type: 'k', variant: 'tikal', rank: 'King', monument: 'Temple I (Temple of the Great Jaguar)', location: 'Tikal, Petén, Guatemala', coords: '17.2220° N, 89.6237° W', era: 'Classic Maya', desc: 'Tallest commanding figure on the board, crowned in towering tiered quetzal plumes representing the divine ruler (Ajaw) of Tikal.' },
+        { type: 'b', variant: 'copan', rank: 'Kingside Bishop', monument: 'Great Plaza Stelae', location: 'Copán, Honduras', coords: '14.8400° N, 89.1400° W', era: 'Classic Maya', desc: 'High priest figure echoing the deeply sculpted limestone stelae and glyphic panels standing across Copán’s Great Plaza.' },
+        { type: 'n', variant: 'ballcourt_jaguars', rank: 'Kingside Knight', monument: 'Temple of the Jaguars (Great Ballcourt)', location: 'Chichén Itzá, Yucatán, Mexico', coords: '20.6844° N, 88.5697° W', era: 'Terminal Classic Maya', desc: 'Crouching jaguar military order totem with geometric shield crest and protruding fangs overlooking the Great Ballcourt.' },
+        { type: 'r', variant: 'pyramid_sun', rank: 'Kingside Rook', monument: 'Pyramid of the Sun', location: 'Teotihuacán, State of Mexico', coords: '19.6923° N, 98.8435° W', era: 'Classic Teotihuacán', desc: 'A broad, monumental 5-tiered stepped pyramid anchoring the Avenue of the Dead with a wide footprint and commanding central staircase.' }
+      ];
+
+      const PAWN_ROSTER = [
+        { monument: 'San Lorenzo Monument 1 (El Rey)', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Colossal basalt head featuring a classic smooth domed helmet and bold brow ridge.', hScale: 1.0, capTilt: 0.0, wideFactor: 1.02 },
+        { monument: 'San Lorenzo Monument 4', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Carved monolithic head distinguished by an asymmetric rope-band trim across the forehead.', hScale: 0.96, capTilt: 0.06, wideFactor: 0.98 },
+        { monument: 'San Lorenzo Monument 5', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Slightly narrower jawline flanked by vertical earflare bars in volcanic stone.', hScale: 0.99, capTilt: -0.04, wideFactor: 0.95 },
+        { monument: 'San Lorenzo Monument 7', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Flattened crest cap with broad cheekbones and a stern, weathered gaze.', hScale: 0.94, capTilt: 0.02, wideFactor: 1.05 },
+        { monument: 'San Lorenzo Monument 8', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Deep-set eyes and slightly parted lips carved into dense Gulf Coast basalt.', hScale: 1.02, capTilt: -0.03, wideFactor: 1.0 },
+        { monument: 'San Lorenzo Monument 10', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Distinct diagonal strap ridge running down the temples of its close-fitting helmet.', hScale: 0.97, capTilt: 0.05, wideFactor: 0.97 },
+        { monument: 'La Venta Monument 1', location: 'La Venta, Tabasco, Mexico', coords: '18.1031° N, 94.0414° W', era: 'Olmec (c. 900–400 BCE)', desc: 'Taller crown profile with a raised frontal headband notch excavated at La Venta.', hScale: 1.05, capTilt: 0.0, wideFactor: 0.99 },
+        { monument: 'La Venta Monument 4', location: 'La Venta, Tabasco, Mexico', coords: '18.1031° N, 94.0414° W', era: 'Olmec (c. 900–400 BCE)', desc: 'Squarer, heavy boulder silhouette featuring a recessed chin line and thick earflares.', hScale: 0.95, capTilt: -0.05, wideFactor: 1.06 }
+      ];
+
+      const PROMO_META = { q: BACK_RANK_ROSTER[3], r: BACK_RANK_ROSTER[0], b: BACK_RANK_ROSTER[2], n: BACK_RANK_ROSTER[1] };
+
+      function createInitialPieces() {
+        const map = {};
+        for (let c = 0; c < 8; c++) {
+          const f = FILES[c], bm = BACK_RANK_ROSTER[c], pm = PAWN_ROSTER[c];
+          map[f + '1'] = Object.assign({ id: 'w_b_' + f, color: 'w' }, bm);
+          map[f + '2'] = Object.assign({ id: 'w_p_' + f, color: 'w', type: 'p', variant: 'olmec_head', rank: 'Pawn (' + f.toUpperCase() + '-File)' }, pm);
+          map[f + '8'] = Object.assign({ id: 'b_b_' + f, color: 'b' }, bm);
+          map[f + '7'] = Object.assign({ id: 'b_p_' + f, color: 'b', type: 'p', variant: 'olmec_head', rank: 'Pawn (' + f.toUpperCase() + '-File)' }, pm);
+        }
+        return map;
+      }
+
+      function replayIdentities(verboseMoves) {
+        const map = createInitialPieces();
+        const cap = { w: [], b: [] };
+        for (const m of verboseMoves) {
+          const moving = map[m.from];
+          if (!moving) continue;
+          if (m.flags.includes('e')) {
+            const ep = m.to[0] + m.from[1];
+            if (map[ep]) { cap[map[ep].color].push(map[ep]); delete map[ep]; }
+          } else if (map[m.to]) {
+            cap[map[m.to].color].push(map[m.to]);
+          }
+          delete map[m.from];
+          if (m.promotion) {
+            const pm = PROMO_META[m.promotion];
+            map[m.to] = Object.assign({}, moving, {
+              type: m.promotion, variant: pm.variant, rank: 'Promoted ' + pm.rank,
+              monument: pm.monument, location: pm.location, coords: pm.coords, era: pm.era, desc: pm.desc
+            });
+          } else {
+            map[m.to] = moving;
+          }
+          if (m.flags.includes('k')) {
+            const rk = m.from[1];
+            if (map['h' + rk]) { map['f' + rk] = map['h' + rk]; delete map['h' + rk]; }
+          } else if (m.flags.includes('q')) {
+            const rk = m.from[1];
+            if (map['a' + rk]) { map['d' + rk] = map['a' + rk]; delete map['a' + rk]; }
+          }
+        }
+        return { piecesBySquare: map, captured: cap };
+      }
+
+      // ---- Audio ----
+      let soundOn = true, audioCtx = null;
+      function playSound(kind) {
+        if (!soundOn) return;
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          if (kind === 'select') {
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(340, now); osc.frequency.exponentialRampToValueAtTime(510, now + 0.055);
+            gain.gain.setValueAtTime(0.055, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+            osc.start(now); osc.stop(now + 0.075);
+          } else if (kind === 'capture') {
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(175, now); osc.frequency.exponentialRampToValueAtTime(52, now + 0.16);
+            gain.gain.setValueAtTime(0.11, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.start(now); osc.stop(now + 0.19);
+          } else if (kind === 'check') {
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(390, now + 0.22);
+            gain.gain.setValueAtTime(0.09, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+            osc.start(now); osc.stop(now + 0.26);
+          } else {
+            osc.type = 'sine'; osc.frequency.setValueAtTime(195, now); osc.frequency.exponentialRampToValueAtTime(92, now + 0.1);
+            gain.gain.setValueAtTime(0.085, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            osc.start(now); osc.stop(now + 0.13);
+          }
+        } catch (_) {}
+      }
+
+      // ---- Three.js Scene ----
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x16110e);
+      scene.fog = new THREE.FogExp2(0x16110e, 0.02);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.enablePan = false;
+      controls.minDistance = 6.2;
+      controls.maxDistance = 30;
+      controls.maxPolarAngle = Math.PI / 2 - 0.08;
+      controls.minPolarAngle = 0.14;
+      controls.target.set(0, 0.35, 0);
+
+      scene.add(new THREE.HemisphereLight(0xffe9c8, 0x26201c, 0.72));
+      const key = new THREE.DirectionalLight(0xfff1dc, 1.38);
+      key.position.set(8, 16, 10);
+      key.castShadow = true;
+      key.shadow.mapSize.width = 2048; key.shadow.mapSize.height = 2048;
+      const sd = 8.5;
+      key.shadow.camera.left = -sd; key.shadow.camera.right = sd; key.shadow.camera.top = sd; key.shadow.camera.bottom = -sd;
+      key.shadow.bias = -0.0005;
+      scene.add(key);
+      const rimGold = new THREE.PointLight(0xd9a84e, 0.65, 28); rimGold.position.set(-10, 6, -8); scene.add(rimGold);
+      const rimTeal = new THREE.PointLight(0x2fa3a8, 0.55, 26); rimTeal.position.set(10, 5, -9); scene.add(rimTeal);
+
+      function makeWoodTex() {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#5a2d1c'; ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 150; i++) {
+          ctx.strokeStyle = i % 2 === 0 ? 'rgba(28,12,6,0.28)' : 'rgba(130,72,42,0.17)';
+          ctx.lineWidth = 1 + (i % 3); ctx.beginPath();
+          const y = (i / 150) * 512; ctx.moveTo(0, y);
+          for (let x = 0; x <= 512; x += 48) ctx.lineTo(x, y + Math.sin(x * 0.018 + i * 0.8) * 5);
+          ctx.stroke();
+        }
+        const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; return t;
+      }
+      function makeTileTex(light) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = light ? '#e8e0d0' : '#1f2328'; ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 280; i++) {
+          ctx.fillStyle = light ? 'rgba(110,88,62,0.06)' : 'rgba(47,163,168,0.05)';
+          ctx.fillRect((i * 97) % 253, (i * 53) % 253, 2, 2);
+        }
+        ctx.save(); ctx.translate(128, 128);
+        const s1 = light ? 'rgba(65,48,30,0.42)' : 'rgba(47,163,168,0.52)';
+        const s2 = light ? 'rgba(201,162,75,0.58)' : 'rgba(130,224,228,0.34)';
+        ctx.strokeStyle = s1; ctx.lineWidth = 4; ctx.strokeRect(-118, -118, 236, 236);
+        [94, 72, 46, 22].forEach((r, idx) => { ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.strokeStyle = idx % 2 === 0 ? s1 : s2; ctx.lineWidth = idx === 0 ? 4 : 2.5; ctx.stroke(); });
+        for (let a = 0; a < 16; a++) {
+          const ang = (a / 16) * Math.PI * 2;
+          ctx.beginPath(); ctx.moveTo(Math.cos(ang) * 46, Math.sin(ang) * 46); ctx.lineTo(Math.cos(ang) * 94, Math.sin(ang) * 94);
+          ctx.strokeStyle = a % 2 === 0 ? s1 : s2; ctx.lineWidth = a % 2 === 0 ? 3 : 1.5; ctx.stroke();
+        }
+        ctx.restore();
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+      }
+      function makeMitlaTex() {
+        const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#2fa3a8'; ctx.fillRect(0, 0, 1024, 128);
+        ctx.fillStyle = '#183b3e'; ctx.fillRect(0, 0, 1024, 12); ctx.fillRect(0, 116, 1024, 12);
+        ctx.strokeStyle = '#143235'; ctx.lineWidth = 10;
+        for (let x = 0; x < 1024; x += 128) {
+          ctx.beginPath(); ctx.moveTo(x + 12, 100); ctx.lineTo(x + 12, 28); ctx.lineTo(x + 88, 28); ctx.lineTo(x + 88, 76); ctx.lineTo(x + 48, 76); ctx.lineTo(x + 48, 52); ctx.lineTo(x + 68, 52); ctx.stroke();
+          ctx.fillStyle = '#c9a24b'; ctx.fillRect(x + 100, 56, 14, 14);
+        }
+        const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); t.encoding = THREE.sRGBEncoding; return t;
+      }
+      function makeCoordTex(label) {
+        const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = 'rgba(232,224,208,0.75)'; ctx.font = '600 30px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 32, 33);
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+      }
+
+      const TILE_SIZE = 1.15;
+      const BOARD_DIM = TILE_SIZE * 8;
+      const woodTex = makeWoodTex();
+      const table = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 0.5, 48), new THREE.MeshStandardMaterial({ map: woodTex, color: 0x3b1f14, roughness: 0.85 }));
+      table.position.y = -0.95; table.receiveShadow = true; scene.add(table);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(BOARD_DIM + 2.2, 0.8, BOARD_DIM + 2.2), new THREE.MeshStandardMaterial({ map: woodTex, color: 0x5a2d1c, roughness: 0.65 }));
+      frame.position.y = -0.35; frame.castShadow = true; frame.receiveShadow = true; scene.add(frame);
+
+      const mitlaMat = new THREE.MeshStandardMaterial({ map: makeMitlaTex(), roughness: 0.46, metalness: 0.16 });
+      const bw = BOARD_DIM + 1.05, st = 0.52;
+      [
+        { x: 0, z: -(BOARD_DIM / 2 + st / 2), w: bw + st, d: st },
+        { x: 0, z: BOARD_DIM / 2 + st / 2, w: bw + st, d: st },
+        { x: -(BOARD_DIM / 2 + st / 2), z: 0, w: st, d: BOARD_DIM },
+        { x: BOARD_DIM / 2 + st / 2, z: 0, w: st, d: BOARD_DIM }
+      ].forEach(s => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(s.w, 0.08, s.d), mitlaMat);
+        m.position.set(s.x, 0.06, s.z); m.receiveShadow = true; scene.add(m);
+      });
+
+      const coordGeo = new THREE.PlaneGeometry(0.42, 0.42);
+      const rim = BOARD_DIM / 2 + 0.8;
+      for (let i = 0; i < 8; i++) {
+        const fm = new THREE.MeshBasicMaterial({ map: makeCoordTex(FILES[i].toUpperCase()), transparent: true, depthWrite: false });
+        const x = (i - 3.5) * TILE_SIZE;
+        const f1 = new THREE.Mesh(coordGeo, fm); f1.rotation.x = -Math.PI / 2; f1.position.set(x, 0.075, rim); scene.add(f1);
+        const f2 = new THREE.Mesh(coordGeo, fm); f2.rotation.x = -Math.PI / 2; f2.rotation.z = Math.PI; f2.position.set(x, 0.075, -rim); scene.add(f2);
+        const rm = new THREE.MeshBasicMaterial({ map: makeCoordTex(String(8 - i)), transparent: true, depthWrite: false });
+        const z = (i - 3.5) * TILE_SIZE;
+        const r1 = new THREE.Mesh(coordGeo, rm); r1.rotation.x = -Math.PI / 2; r1.position.set(-rim, 0.075, z); scene.add(r1);
+        const r2 = new THREE.Mesh(coordGeo, rm); r2.rotation.x = -Math.PI / 2; r2.rotation.z = Math.PI; r2.position.set(rim, 0.075, z); scene.add(r2);
+      }
+
+      const MATS = {
+        w: { primary: new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.72, metalness: 0.06 }), accent: new THREE.MeshStandardMaterial({ color: 0xc9a24b, roughness: 0.28, metalness: 0.88 }) },
+        b: { primary: new THREE.MeshStandardMaterial({ color: 0x1d2126, roughness: 0.42, metalness: 0.22 }), accent: new THREE.MeshStandardMaterial({ color: 0x2fa3a8, roughness: 0.44, metalness: 0.34 }) },
+        proxy: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      };
+
+      const HL_MATS = {
+        selected: new THREE.MeshBasicMaterial({ color: 0xc9a24b, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+        legal: new THREE.MeshBasicMaterial({ color: 0x2fa3a8, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false }),
+        capture: new THREE.MeshBasicMaterial({ color: 0xe05a47, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
+        lastMove: new THREE.MeshBasicMaterial({ color: 0xc9a24b, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }),
+        check: new THREE.MeshBasicMaterial({ color: 0xd93f32, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+      };
+
+      function sqToWorld(sq) {
+        const col = FILES.indexOf(sq[0]);
+        const row = 8 - Number(sq[1]);
+        return { x: (col - 3.5) * TILE_SIZE, z: (row - 3.5) * TILE_SIZE };
+      }
+
+      const tileGeo = new THREE.BoxGeometry(TILE_SIZE - 0.02, 0.1, TILE_SIZE - 0.02);
+      const lMat = new THREE.MeshStandardMaterial({ map: makeTileTex(true), roughness: 0.68, metalness: 0.08 });
+      const dMat = new THREE.MeshStandardMaterial({ map: makeTileTex(false), roughness: 0.46, metalness: 0.2 });
+      const tileMeshes = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sq = FILES[c] + (8 - r);
+          const m = new THREE.Mesh(tileGeo, (r + c) % 2 === 0 ? lMat : dMat);
+          const p = sqToWorld(sq);
+          m.position.set(p.x, 0.02, p.z); m.receiveShadow = true; m.userData = { kind: 'tile', square: sq };
+          scene.add(m); tileMeshes.push(m);
+        }
+      }
+
+      const highlightGroup = new THREE.Group();
+      scene.add(highlightGroup);
+      const pieceGroups = new Map();
+      const anims = new Map();
+
+      function addPart(g, geo, mat, x, y, z, rx, ry, rz) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x || 0, y || 0, z || 0);
+        m.rotation.set(rx || 0, ry || 0, rz || 0);
+        m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+      }
+
+      function buildPiece(piece, sq) {
+        const g = new THREE.Group();
+        const mp = MATS[piece.color].primary, ma = MATS[piece.color].accent;
+        addPart(g, new THREE.BoxGeometry(0.82, 0.12, 0.82), mp, 0, 0.06, 0);
+        addPart(g, new THREE.BoxGeometry(0.76, 0.04, 0.76), ma, 0, 0.13, 0);
+        let hh = 1.1;
+        if (piece.type === 'r') {
+          if (piece.variant === 'el_castillo') {
+            let y = 0.15;
+            for (let i = 0; i < 9; i++) { const w = 0.74 - i * 0.048, h = 0.095; addPart(g, new THREE.BoxGeometry(w, h, w), i % 3 === 0 ? ma : mp, 0, y + h / 2, 0); y += h; }
+            for (let s = 0; s < 4; s++) { const ang = s * Math.PI / 2; addPart(g, new THREE.BoxGeometry(0.16, 0.94, 0.1), mp, Math.sin(ang) * 0.27, 0.56, Math.cos(ang) * 0.27, -0.26, ang, 0); }
+            addPart(g, new THREE.BoxGeometry(0.28, 0.22, 0.28), mp, 0, y + 0.11, 0);
+            addPart(g, new THREE.BoxGeometry(0.32, 0.06, 0.32), ma, 0, y + 0.24, 0);
+            hh = 1.35;
+          } else {
+            let y = 0.15;
+            for (let i = 0; i < 5; i++) { const w = 0.84 - i * 0.1, h = 0.16; addPart(g, new THREE.BoxGeometry(w, h, w), i === 4 ? ma : mp, 0, y + h / 2, 0); y += h; }
+            addPart(g, new THREE.BoxGeometry(0.26, 0.85, 0.14), ma, 0, 0.52, 0.31, -0.32, 0, 0);
+            addPart(g, new THREE.BoxGeometry(0.32, 0.14, 0.32), mp, 0, y + 0.07, 0);
+            hh = 1.25;
+          }
+        } else if (piece.type === 'n') {
+          addPart(g, new THREE.BoxGeometry(0.56, 0.42, 0.48), mp, 0, 0.35, 0);
+          addPart(g, new THREE.BoxGeometry(0.72, 0.22, 0.36), ma, 0, 0.56, 0);
+          addPart(g, new THREE.BoxGeometry(0.46, 0.4, 0.46), mp, 0, 0.82, 0.04);
+          addPart(g, new THREE.BoxGeometry(0.28, 0.14, 0.22), ma, 0, 0.72, 0.26);
+          addPart(g, new THREE.ConeGeometry(0.035, 0.12, 6), mp, -0.09, 0.65, 0.32, Math.PI, 0, 0);
+          addPart(g, new THREE.ConeGeometry(0.035, 0.12, 6), mp, 0.09, 0.65, 0.32, Math.PI, 0, 0);
+          addPart(g, new THREE.CylinderGeometry(0.09, 0.09, 0.1, 12), ma, -0.18, 1.04, 0.02, Math.PI / 2, 0, 0);
+          addPart(g, new THREE.CylinderGeometry(0.09, 0.09, 0.1, 12), ma, 0.18, 1.04, 0.02, Math.PI / 2, 0, 0);
+          hh = 1.25;
+        } else if (piece.type === 'b') {
+          addPart(g, new THREE.CylinderGeometry(0.2, 0.3, 0.72, 8), mp, 0, 0.5, 0);
+          addPart(g, new THREE.BoxGeometry(0.56, 0.08, 0.12), ma, 0, 0.74, 0.16, 0, 0, 0.25);
+          addPart(g, new THREE.BoxGeometry(0.28, 0.28, 0.28), mp, 0, 0.98, 0);
+          addPart(g, new THREE.BoxGeometry(0.38, 0.18, 0.22), ma, 0, 1.2, -0.02);
+          addPart(g, new THREE.BoxGeometry(0.26, 0.22, 0.18), mp, 0, 1.38, -0.02);
+          addPart(g, new THREE.BoxGeometry(0.14, 0.16, 0.14), ma, 0, 1.54, -0.02);
+          hh = 1.65;
+        } else if (piece.type === 'q') {
+          addPart(g, new THREE.CylinderGeometry(0.24, 0.36, 0.85, 10), mp, 0, 0.56, 0);
+          addPart(g, new THREE.TorusGeometry(0.24, 0.055, 8, 18), ma, 0, 0.92, 0, Math.PI / 2, 0, 0);
+          addPart(g, new THREE.CylinderGeometry(0.1, 0.1, 0.06, 16), ma, 0, 0.74, 0.25, Math.PI / 2, 0, 0);
+          addPart(g, new THREE.BoxGeometry(0.3, 0.3, 0.28), mp, 0, 1.15, 0);
+          addPart(g, new THREE.BoxGeometry(0.24, 0.34, 0.14), ma, -0.18, 1.42, -0.04, 0, 0, 0.35);
+          addPart(g, new THREE.BoxGeometry(0.24, 0.34, 0.14), ma, 0.18, 1.42, -0.04, 0, 0, -0.35);
+          addPart(g, new THREE.SphereGeometry(0.12, 12, 12), ma, 0, 1.38, 0);
+          hh = 1.75;
+        } else if (piece.type === 'k') {
+          addPart(g, new THREE.CylinderGeometry(0.26, 0.38, 0.95, 8), mp, 0, 0.62, 0);
+          addPart(g, new THREE.BoxGeometry(0.62, 0.14, 0.56), ma, 0, 0.58, 0);
+          addPart(g, new THREE.CylinderGeometry(0.035, 0.035, 1.25, 8), ma, 0.34, 0.85, 0.12);
+          addPart(g, new THREE.OctahedronGeometry(0.09, 0), ma, 0.34, 1.48, 0.12);
+          addPart(g, new THREE.BoxGeometry(0.32, 0.34, 0.3), mp, 0, 1.26, 0);
+          addPart(g, new THREE.BoxGeometry(0.46, 0.1, 0.34), ma, 0, 1.45, 0);
+          addPart(g, new THREE.BoxGeometry(0.62, 0.24, 0.14), mp, 0, 1.62, -0.05);
+          addPart(g, new THREE.BoxGeometry(0.42, 0.26, 0.12), ma, 0, 1.84, -0.05);
+          addPart(g, new THREE.ConeGeometry(0.14, 0.26, 6), ma, 0, 2.06, -0.05);
+          hh = 2.2;
+        } else {
+          const hs = piece.hScale || 1, wf = piece.wideFactor || 1, ct = piece.capTilt || 0;
+          const head = addPart(g, new THREE.SphereGeometry(0.34, 14, 12), mp, 0, 0.44 * hs, 0);
+          head.scale.set(wf, 1.08 * hs, 0.96);
+          addPart(g, new THREE.CylinderGeometry(0.32 * wf, 0.36 * wf, 0.2, 12), ma, 0, 0.68 * hs, 0, ct, 0, 0);
+          addPart(g, new THREE.BoxGeometry(0.44 * wf, 0.09, 0.18), mp, 0, 0.54 * hs, 0.24);
+          addPart(g, new THREE.BoxGeometry(0.14, 0.14, 0.12), mp, 0, 0.43 * hs, 0.31);
+          addPart(g, new THREE.BoxGeometry(0.24, 0.08, 0.1), ma, 0, 0.3 * hs, 0.29);
+          addPart(g, new THREE.CylinderGeometry(0.08, 0.08, 0.08, 10), ma, -0.34 * wf, 0.44 * hs, 0, 0, 0, Math.PI / 2);
+          addPart(g, new THREE.CylinderGeometry(0.08, 0.08, 0.08, 10), ma, 0.34 * wf, 0.44 * hs, 0, 0, 0, Math.PI / 2);
+          hh = 0.95;
+        }
+        const proxy = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.52, hh, 8), MATS.proxy);
+        proxy.position.set(0, hh / 2, 0); proxy.userData = { kind: 'piece', square: sq };
+        g.add(proxy);
+        g.rotation.y = piece.color === 'w' ? Math.PI : 0;
+        g.userData = { typeKey: piece.type + '_' + piece.variant + '_' + piece.color, square: sq };
+        return g;
+      }
+
+      function syncPieces(piecesBySquare, animate) {
+        const active = new Set();
+        Object.keys(piecesBySquare).forEach(sq => {
+          const piece = piecesBySquare[sq];
+          active.add(piece.id);
+          const pos = sqToWorld(sq);
+          const tKey = piece.type + '_' + piece.variant + '_' + piece.color;
+          let g = pieceGroups.get(piece.id);
+          if (g && g.userData.typeKey !== tKey) {
+            scene.remove(g); pieceGroups.delete(piece.id); anims.delete(piece.id); g = null;
+          }
+          if (!g) {
+            g = buildPiece(piece, sq); g.position.set(pos.x, 0.07, pos.z);
+            scene.add(g); pieceGroups.set(piece.id, g); return;
+          }
+          g.userData.square = sq;
+          g.traverse(ch => { if (ch.userData && ch.userData.kind === 'piece') ch.userData.square = sq; });
+          const dist = Math.hypot(g.position.x - pos.x, g.position.z - pos.z);
+          if (dist > 0.05) {
+            if (animate) {
+              anims.set(piece.id, { group: g, start: g.position.clone(), end: new THREE.Vector3(pos.x, 0.07, pos.z), t: 0, dur: 0.28 + Math.min(dist * 0.025, 0.14), arc: 0.45 + Math.min(dist * 0.08, 0.55) });
+            } else {
+              g.position.set(pos.x, 0.07, pos.z);
+            }
+          }
+        });
+        Array.from(pieceGroups.keys()).forEach(id => {
+          if (!active.has(id)) { scene.remove(pieceGroups.get(id)); pieceGroups.delete(id); anims.delete(id); }
+        });
+      }
+
+      function setHighlights(sel, legal, caps, last, checkSq) {
+        while (highlightGroup.children.length > 0) highlightGroup.remove(highlightGroup.children[0]);
+        function addPlane(sq, mat, y, sz) { const p = sqToWorld(sq), m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), mat); m.rotation.x = -Math.PI / 2; m.position.set(p.x, y, p.z); highlightGroup.add(m); }
+        function addRing(sq, mat, ri, ro, y) { const p = sqToWorld(sq), m = new THREE.Mesh(new THREE.RingGeometry(ri, ro, 28), mat); m.rotation.x = -Math.PI / 2; m.position.set(p.x, y, p.z); highlightGroup.add(m); }
+        function addDot(sq, mat, r, y) { const p = sqToWorld(sq), m = new THREE.Mesh(new THREE.CircleGeometry(r, 22), mat); m.rotation.x = -Math.PI / 2; m.position.set(p.x, y, p.z); highlightGroup.add(m); }
+        if (last) { addPlane(last.from, HL_MATS.lastMove, 0.074, TILE_SIZE - 0.06); addPlane(last.to, HL_MATS.lastMove, 0.074, TILE_SIZE - 0.06); }
+        if (checkSq) addRing(checkSq, HL_MATS.check, 0.34, 0.56, 0.082);
+        if (sel) addRing(sel, HL_MATS.selected, 0.38, 0.55, 0.086);
+        legal.forEach(s => addDot(s, HL_MATS.legal, 0.21, 0.086));
+        caps.forEach(s => addRing(s, HL_MATS.capture, 0.36, 0.54, 0.088));
+      }
+
+      let camPreset = 'orbit', camGoal = null, orbitAng = 0.35;
+      function presetPos(p) {
+        const aspect = Math.max(camera.aspect, 0.4);
+        const boost = aspect < 1 ? Math.min(Math.max(1.08 / aspect, 1), 2.05) : 1;
+        if (p === 'w') return new THREE.Vector3(0, 9.8 * boost * 0.92, 12.2 * boost);
+        if (p === 'b') return new THREE.Vector3(0, 9.8 * boost * 0.92, -12.2 * boost);
+        if (p === 'top') return new THREE.Vector3(0, aspect < 1 ? 15.8 * boost : 15.2, 0.05);
+        const r = 13.5 * boost;
+        return new THREE.Vector3(Math.sin(orbitAng) * r, 9.4 * (aspect < 1 ? 1.15 : 1), Math.cos(orbitAng) * r);
+      }
+      function setCam(p, instant) {
+        camPreset = p;
+        document.querySelectorAll('.cam-btn').forEach(b => {
+          b.className = 'cam-btn min-h-[44px] px-3 rounded-xl text-xs font-medium whitespace-nowrap border ' +
+            (b.id === (p === 'top' ? 'cam-top' : p === 'orbit' ? 'cam-orbit' : 'cam-side')
+              ? 'bg-[#c9a24b]/25 text-[#f4efe6] border-[#c9a24b]/55'
+              : 'text-[#c8bfb0] border-transparent hover:bg-white/10');
+        });
+        if (p === 'orbit') { camGoal = null; return; }
+        const g = presetPos(p);
+        if (instant) { camera.position.copy(g); controls.update(); camGoal = null; } else { camGoal = g; }
+      }
+      controls.addEventListener('start', () => { camGoal = null; if (camPreset === 'orbit') camPreset = 'w'; });
+      camera.position.copy(presetPos('orbit')); controls.update();
+
+      // ---- App State ----
+      let mode = null;
+      let peer = null, conn = null;
+      let roomCode = '';
+      let myRole = 'w';
+      let myName = '';
+      let opponentName = 'Opponent';
+      let opponentJoined = false;
+      let colorPref = 'w';
+      let autoFlip = true;
+      let chess = new Chess();
+      let selectedSq = null;
+      let pendingPromo = null;
+      let pendingRequest = null;
+      let gameStatus = 'waiting';
+      let winner = null;
+      let currentSnapshot = null;
+      let lobbyTab = 'create';
+      let toastTimer = null;
+
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        document.getElementById('toast-text').textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+      }
+
+      function genCode() {
+        let s = '';
+        for (let i = 0; i < 4; i++) s += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+        return s;
+      }
+
+      function appBaseUrl() { return window.location.origin + window.location.pathname; }
+      function inviteUrl() { return appBaseUrl() + '?room=' + roomCode; }
+
+      function renderQr(elId, text, size) {
+        const el = document.getElementById(elId);
+        el.textContent = '';
+        new QRCode(el, { text, width: size, height: size, colorDark: '#16110e', colorLight: '#f4efe6', correctLevel: QRCode.CorrectLevel.M });
+      }
+
+      function copyStr(text, labelEl, doneText, origText) {
+        const fallback = () => {
+          const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+        };
+        const finish = () => { labelEl.textContent = doneText; setTimeout(() => { labelEl.textContent = origText; }, 1600); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(finish).catch(() => { fallback(); finish(); });
+        else { fallback(); finish(); }
+      }
+
+      function computeStatusFromChess() {
+        if (chess.in_checkmate()) return { status: 'checkmate', winner: chess.turn() === 'w' ? 'b' : 'w' };
+        if (chess.in_stalemate()) return { status: 'stalemate', winner: null };
+        if (chess.in_draw() || chess.in_threefold_repetition() || chess.insufficient_material()) return { status: 'draw', winner: null };
+        return { status: 'active', winner: null };
+      }
+
+      function buildSnapshot() {
+        const verbose = chess.history({ verbose: true });
+        const ids = replayIdentities(verbose);
+        const last = verbose.length ? verbose[verbose.length - 1] : null;
+        return {
+          fen: chess.fen(),
+          turn: chess.turn(),
+          inCheck: chess.in_check(),
+          history: verbose.map(m => ({ from: m.from, to: m.to, san: m.san, color: m.color })),
+          lastMove: last ? { from: last.from, to: last.to } : null,
+          piecesBySquare: ids.piecesBySquare,
+          captured: ids.captured,
+          status: gameStatus,
+          winner,
+          pendingRequest,
+          hostName: myRole === 'w' ? myName : opponentName,
+          guestName: myRole === 'b' ? myName : opponentName,
+          hostRole: myRole,
+          opponentJoined
+        };
+      }
+
+      function sendNet(payload) { if (conn && conn.open) conn.send(payload); }
+
+      function broadcastHostState(eventKind) {
+        currentSnapshot = buildSnapshot();
+        applySnapshot(currentSnapshot, eventKind);
+        sendNet({ type: 'state', snapshot: currentSnapshot, event: eventKind });
+      }
+
+      function findKingSq(color) {
+        const b = chess.board();
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (b[r][c] && b[r][c].type === 'k' && b[r][c].color === color) return b[r][c].square;
+        return null;
+      }
+
+      function refreshHighlights() {
+        if (!currentSnapshot) { setHighlights(null, [], [], null, null); return; }
+        const legal = [], caps = [];
+        if (selectedSq && currentSnapshot.status === 'active') {
+          chess.moves({ square: selectedSq, verbose: true }).forEach(m => { if (m.captured) caps.push(m.to); else legal.push(m.to); });
+        }
+        setHighlights(selectedSq, legal, caps, currentSnapshot.lastMove, currentSnapshot.inCheck ? findKingSq(currentSnapshot.turn) : null);
+      }
+
+      function updateLore(piece, sq) {
+        if (!piece) return;
+        document.getElementById('lore-title').textContent = piece.monument;
+        document.getElementById('lore-empty').classList.add('hidden');
+        document.getElementById('lore-body').classList.remove('hidden');
+        document.getElementById('lore-meta').textContent = SIDE_LABEL[piece.color] + ' · ' + piece.rank + ' · ' + sq.toUpperCase();
+        document.getElementById('lore-location').textContent = piece.location;
+        document.getElementById('lore-coords').textContent = piece.coords;
+        document.getElementById('lore-era').textContent = piece.era;
+        document.getElementById('lore-desc').textContent = piece.desc;
+      }
+
+      function updateMovesUI(snap) {
+        document.getElementById('moves-count').textContent = snap.history.length + (snap.history.length === 1 ? ' ply played' : ' plies played');
+        const sym = { p: 'P', n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' };
+        document.getElementById('cap-w').textContent = snap.captured.w.length ? snap.captured.w.map(p => sym[p.type]).join(' ') : '—';
+        document.getElementById('cap-b').textContent = snap.captured.b.length ? snap.captured.b.map(p => sym[p.type]).join(' ') : '—';
+        const list = document.getElementById('moves-list');
+        list.textContent = '';
+        if (!snap.history.length) {
+          const empty = document.createElement('p'); empty.className = 'text-[#9e9485] text-center py-3'; empty.textContent = 'No moves played yet.'; list.appendChild(empty); return;
+        }
+        for (let i = 0; i < snap.history.length; i += 2) {
+          const row = document.createElement('div'); row.className = 'grid grid-cols-3 py-1 border-b border-[#c9a24b]/10';
+          const n = document.createElement('span'); n.className = 'text-[#9e9485]'; n.textContent = (Math.floor(i / 2) + 1) + '.';
+          const w = document.createElement('span'); w.className = 'text-[#f4efe6]'; w.textContent = snap.history[i].san;
+          const b = document.createElement('span'); b.className = 'text-[#9ee1e4]'; b.textContent = snap.history[i + 1] ? snap.history[i + 1].san : '';
+          row.appendChild(n); row.appendChild(w); row.appendChild(b); list.appendChild(row);
+        }
+      }
+
+      function statusTitle(st) {
+        if (st === 'checkmate') return 'Checkmate';
+        if (st === 'stalemate') return 'Stalemate';
+        if (st === 'resigned') return 'Resigned';
+        if (st === 'draw') return 'Draw';
+        return 'Match Over';
+      }
+
+      function applySnapshot(snap, eventKind) {
+        currentSnapshot = snap;
+        chess.load(snap.fen);
+        syncPieces(snap.piecesBySquare, true);
+        refreshHighlights();
+        updateMovesUI(snap);
+
+        document.getElementById('lobby-modal').classList.add('hidden');
+        document.getElementById('top-bar').classList.remove('hidden');
+        document.getElementById('bottom-dock').classList.remove('hidden');
+
+        const isOnline = mode === 'host' || mode === 'guest';
+        document.getElementById('btn-open-share').classList.toggle('hidden', !isOnline);
+        document.getElementById('btn-open-share').textContent = roomCode;
+        document.getElementById('menu-invite').classList.toggle('hidden', !isOnline);
+        document.getElementById('menu-draw').classList.toggle('hidden', !isOnline || snap.status !== 'active');
+        document.getElementById('menu-resign').classList.toggle('hidden', !isOnline || snap.status !== 'active');
+        document.getElementById('menu-autoflip').classList.toggle('hidden', mode !== 'local');
+        document.getElementById('menu-undo').textContent = isOnline ? 'Request Undo' : 'Undo Last Move';
+        document.getElementById('menu-undo').disabled = !snap.history.length || snap.status !== 'active';
+
+        document.getElementById('turn-swatch').style.backgroundColor = snap.turn === 'b' ? '#2fa3a8' : '#e8e0d0';
+        const fin = snap.status !== 'waiting' && snap.status !== 'active';
+        let line = '';
+        if (snap.status === 'waiting') line = 'Waiting for opponent';
+        else if (fin) line = statusTitle(snap.status);
+        else if (mode === 'local') line = SIDE_LABEL[snap.turn] + ' to move' + (snap.inCheck ? ' · Check' : '');
+        else line = (snap.turn === myRole ? 'Your turn' : 'Opponent’s turn') + (snap.inCheck ? ' · Check' : '');
+        document.getElementById('status-line').textContent = line;
+        document.getElementById('opponent-line').textContent = isOnline ? ('vs ' + (opponentJoined ? opponentName : 'Invite pending')) : 'Same-device match';
+
+        document.getElementById('waiting-invite-wrap').classList.toggle('hidden', !(isOnline && snap.status === 'waiting' && document.getElementById('share-modal').classList.contains('hidden')));
+
+        const req = snap.pendingRequest;
+        const incoming = isOnline && req && req.from !== myRole && !fin;
+        document.getElementById('request-banner').classList.toggle('hidden', !incoming);
+        if (incoming) document.getElementById('request-text').textContent = req.type === 'draw' ? 'Opponent offers a draw.' : 'Opponent requests undo.';
+
+        document.getElementById('gameover-panel').classList.toggle('hidden', !fin);
+        if (fin) {
+          document.getElementById('gameover-title').textContent = statusTitle(snap.status);
+          document.getElementById('gameover-sub').textContent = snap.winner ? SIDE_LABEL[snap.winner] + ' wins the match.' : 'The match ended in a draw.';
+          document.getElementById('btn-gameover-rematch').textContent = (req && req.type === 'rematch' && req.from !== myRole) ? 'Accept Rematch' : (req && req.type === 'rematch' && req.from === myRole) ? 'Waiting...' : 'Rematch';
+        }
+
+        if (eventKind === 'capture') playSound('capture');
+        else if (eventKind === 'check') playSound('check');
+        else if (eventKind === 'move') playSound('move');
+        if (snap.lastMove && snap.piecesBySquare[snap.lastMove.to] && (eventKind === 'move' || eventKind === 'capture')) {
+          updateLore(snap.piecesBySquare[snap.lastMove.to], snap.lastMove.to);
+        }
+      }
+
+      function attemptMove(from, to, promotion) {
+        if (!currentSnapshot || currentSnapshot.status !== 'active') return;
+        if (mode === 'local' || mode === 'host') {
+          if (mode === 'host' && chess.turn() !== myRole) return;
+          const m = chess.move({ from, to, promotion });
+          if (!m) return;
+          pendingRequest = null;
+          const out = computeStatusFromChess();
+          gameStatus = out.status; winner = out.winner;
+          const evt = out.status !== 'active' ? 'gameover' : chess.in_check() ? 'check' : m.captured ? 'capture' : 'move';
+          selectedSq = null; pendingPromo = null;
+          document.getElementById('promo-modal').classList.add('hidden');
+          if (mode === 'host') {
+            broadcastHostState(evt);
+          } else {
+            applySnapshot(buildSnapshot(), evt);
+            if (autoFlip && gameStatus === 'active') setCam(chess.turn());
+          }
+        } else if (mode === 'guest') {
+          sendNet({ type: 'move', from, to, promotion });
+          selectedSq = null; pendingPromo = null;
+          document.getElementById('promo-modal').classList.add('hidden');
+          refreshHighlights();
+        }
+      }
+
+      // ---- Pointer Tap Raycasting ----
+      const raycaster = new THREE.Raycaster(), ptr = new THREE.Vector2();
+      let downPos = { x: 0, y: 0, id: -1 }, activePtrs = new Set(), multi = false;
+      renderer.domElement.addEventListener('pointerdown', e => {
+        activePtrs.add(e.pointerId);
+        if (activePtrs.size > 1) { multi = true; return; }
+        multi = false; downPos = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      });
+      renderer.domElement.addEventListener('pointercancel', e => { activePtrs.delete(e.pointerId); if (!activePtrs.size) multi = false; });
+      renderer.domElement.addEventListener('pointerup', e => {
+        activePtrs.delete(e.pointerId); const wasMulti = multi; if (!activePtrs.size) multi = false;
+        if (wasMulti || e.pointerId !== downPos.id) return;
+        if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 10) return;
+        if (!currentSnapshot) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        ptr.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        ptr.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(ptr, camera);
+        const proxies = [];
+        pieceGroups.forEach(g => g.children.forEach(ch => { if (ch.userData && ch.userData.kind === 'piece') proxies.push(ch); }));
+        const hits = raycaster.intersectObjects(proxies.concat(tileMeshes), false);
+        if (!hits.length) return;
+        const sq = hits[0].object.userData.square;
+        const piece = currentSnapshot.piecesBySquare[sq];
+        if (piece) updateLore(piece, sq);
+        const canAct = currentSnapshot.status === 'active' && (mode === 'local' || currentSnapshot.turn === myRole);
+        if (selectedSq && canAct && selectedSq !== sq) {
+          const match = chess.moves({ square: selectedSq, verbose: true }).filter(m => m.to === sq);
+          if (match.length) {
+            if (match.some(m => m.promotion)) { pendingPromo = { from: selectedSq, to: sq }; document.getElementById('promo-modal').classList.remove('hidden'); return; }
+            attemptMove(selectedSq, sq); return;
+          }
+        }
+        if (piece && canAct && piece.color === currentSnapshot.turn) { selectedSq = sq; playSound('select'); } else selectedSq = null;
+        refreshHighlights();
+      });
+
+      // ---- PeerJS Hosting / Joining ----
+      function cleanupPeer() { if (conn) { try { conn.close(); } catch (_) {} conn = null; } if (peer) { try { peer.destroy(); } catch (_) {} peer = null; } }
+      function setLobbyError(msg) { const e = document.getElementById('lobby-error'); if (!msg) { e.classList.add('hidden'); return; } e.textContent = msg; e.classList.remove('hidden'); }
+
+      function openShareModal() {
+        document.getElementById('share-room-code').textContent = roomCode;
+        document.getElementById('share-side-label').textContent = 'You play ' + SIDE_LABEL[myRole];
+        renderQr('share-qr-canvas', inviteUrl(), 172);
+        document.getElementById('share-modal').classList.remove('hidden');
+        document.getElementById('waiting-invite-wrap').classList.add('hidden');
+      }
+
+      function hostWireConn(c) {
+        conn = c;
+        c.on('data', msg => {
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'hello') {
+            opponentName = String(msg.name || 'Player 2').slice(0, 20);
+            opponentJoined = true;
+            if (gameStatus === 'waiting') gameStatus = 'active';
+            broadcastHostState('joined');
+            document.getElementById('share-modal').classList.add('hidden');
+            toast(opponentName + ' joined the match.');
+          } else if (msg.type === 'move') {
+            if (gameStatus !== 'active' || chess.turn() === myRole) return;
+            const m = chess.move({ from: msg.from, to: msg.to, promotion: msg.promotion });
+            if (!m) return;
+            pendingRequest = null;
+            const out = computeStatusFromChess(); gameStatus = out.status; winner = out.winner;
+            broadcastHostState(out.status !== 'active' ? 'gameover' : chess.in_check() ? 'check' : m.captured ? 'capture' : 'move');
+          } else if (msg.type === 'resign') {
+            gameStatus = 'resigned'; winner = myRole; pendingRequest = null; broadcastHostState('gameover');
+          } else if (msg.type === 'offer_draw') {
+            pendingRequest = { type: 'draw', from: myRole === 'w' ? 'b' : 'w' }; broadcastHostState('req');
+          } else if (msg.type === 'respond_draw' && pendingRequest && pendingRequest.type === 'draw') {
+            if (msg.accept) { gameStatus = 'draw'; winner = null; pendingRequest = null; broadcastHostState('gameover'); }
+            else { pendingRequest = null; broadcastHostState('req'); }
+          } else if (msg.type === 'request_undo') {
+            if (chess.history().length) { pendingRequest = { type: 'undo', from: myRole === 'w' ? 'b' : 'w' }; broadcastHostState('req'); }
+          } else if (msg.type === 'respond_undo' && pendingRequest && pendingRequest.type === 'undo') {
+            if (msg.accept) { chess.undo(); pendingRequest = null; broadcastHostState('undo'); }
+            else { pendingRequest = null; broadcastHostState('req'); }
+          } else if (msg.type === 'request_rematch') {
+            if (pendingRequest && pendingRequest.type === 'rematch' && pendingRequest.from === myRole) {
+              startHostRematch();
+            } else {
+              pendingRequest = { type: 'rematch', from: myRole === 'w' ? 'b' : 'w' }; broadcastHostState('req');
+            }
+          }
+        });
+        c.on('close', () => { toast('Opponent disconnected.'); });
+      }
+
+      function startHostRematch() {
+        chess = new Chess();
+        myRole = myRole === 'w' ? 'b' : 'w';
+        gameStatus = 'active'; winner = null; pendingRequest = null; selectedSq = null;
+        setCam(myRole);
+        broadcastHostState('reset');
+        toast('Rematch started. Sides swapped.');
+      }
+
+      function createOnline() {
+        cleanupPeer();
+        setLobbyError('');
+        const btn = document.getElementById('btn-lobby-submit'); btn.disabled = true; btn.textContent = 'Creating room...';
+        roomCode = genCode();
+        myRole = colorPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : colorPref;
+        myName = document.getElementById('player-name').value.trim() || 'Player 1';
+        peer = new Peer(PEER_PREFIX + roomCode, PEER_OPTIONS);
+        peer.on('open', () => {
+          btn.disabled = false; btn.textContent = 'Create Room & Invite';
+          mode = 'host'; chess = new Chess(); opponentJoined = false; gameStatus = 'waiting'; winner = null; pendingRequest = null;
+          setCam(myRole);
+          applySnapshot(buildSnapshot(), 'created');
+          openShareModal();
+        });
+        peer.on('connection', hostWireConn);
+        peer.on('error', err => {
+          btn.disabled = false; btn.textContent = 'Create Room & Invite';
+          setLobbyError('Connection error: ' + (err.type || 'Could not create room'));
+        });
+      }
+
+      function joinOnline(code) {
+        cleanupPeer();
+        setLobbyError('');
+        const btn = document.getElementById('btn-lobby-submit'); btn.disabled = true; btn.textContent = 'Connecting...';
+        roomCode = code;
+        myName = document.getElementById('player-name').value.trim() || 'Player 2';
+        peer = new Peer(PEER_OPTIONS);
+        peer.on('open', () => {
+          const c = peer.connect(PEER_PREFIX + code, { reliable: true });
+          conn = c;
+          c.on('open', () => {
+            btn.disabled = false; btn.textContent = 'Join Match';
+            mode = 'guest';
+            c.send({ type: 'hello', name: myName });
+          });
+          c.on('data', msg => {
+            if (msg && msg.type === 'state' && msg.snapshot) {
+              const s = msg.snapshot;
+              myRole = s.hostRole === 'w' ? 'b' : 'w';
+              opponentName = s.hostRole === 'w' ? s.hostName : s.guestName;
+              opponentJoined = true;
+              const wasNull = !currentSnapshot;
+              applySnapshot(s, msg.event);
+              if (wasNull || msg.event === 'reset') setCam(myRole);
+            }
+          });
+          c.on('close', () => toast('Disconnected from host.'));
+        });
+        peer.on('error', () => {
+          btn.disabled = false; btn.textContent = 'Join Match';
+          setLobbyError('Could not reach room ' + code + '. Check the code and make sure the host stays open.');
+        });
+      }
+
+      // ---- Wire UI ----
+      function closeSheets() { ['sheet-lore', 'sheet-moves', 'sheet-menu'].forEach(id => document.getElementById(id).classList.add('hidden')); }
+      function toggleSheet(id) { const el = document.getElementById(id); const wasHidden = el.classList.contains('hidden'); closeSheets(); if (wasHidden) el.classList.remove('hidden'); }
+
+      document.getElementById('tab-create').addEventListener('click', () => {
+        lobbyTab = 'create'; setLobbyError('');
+        document.getElementById('tab-create').className = 'min-h-[44px] rounded-lg text-sm font-medium bg-[#c9a24b]/22 text-[#f4efe6] border border-[#c9a24b]/55';
+        document.getElementById('tab-join').className = 'min-h-[44px] rounded-lg text-sm font-medium text-[#b5ab9b] border border-transparent hover:text-[#f4efe6]';
+        document.getElementById('create-side-row').classList.remove('hidden');
+        document.getElementById('join-code-row').classList.add('hidden');
+        document.getElementById('btn-lobby-submit').textContent = 'Create Room & Invite';
+      });
+      document.getElementById('tab-join').addEventListener('click', () => {
+        lobbyTab = 'join'; setLobbyError('');
+        document.getElementById('tab-join').className = 'min-h-[44px] rounded-lg text-sm font-medium bg-[#2fa3a8]/25 text-[#f4efe6] border border-[#2fa3a8]/60';
+        document.getElementById('tab-create').className = 'min-h-[44px] rounded-lg text-sm font-medium text-[#b5ab9b] border border-transparent hover:text-[#f4efe6]';
+        document.getElementById('create-side-row').classList.add('hidden');
+        document.getElementById('join-code-row').classList.remove('hidden');
+        document.getElementById('btn-lobby-submit').textContent = 'Join Match';
+      });
+      document.querySelectorAll('.side-btn').forEach(b => b.addEventListener('click', () => {
+        colorPref = b.dataset.side;
+        document.querySelectorAll('.side-btn').forEach(x => {
+          x.className = 'side-btn min-h-[44px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border ' +
+            (x === b ? 'bg-[#c9a24b]/20 border-[#c9a24b] text-[#f4efe6]' : 'bg-[#120d0a] border-[#c9a24b]/20 text-[#b5ab9b]');
+        });
+      }));
+      document.getElementById('room-code-input').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+      document.getElementById('lobby-form').addEventListener('submit', e => {
+        e.preventDefault();
+        if (lobbyTab === 'create') createOnline();
+        else {
+          const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+          if (code.length !== 4) { setLobbyError('Enter a 4-character room code.'); return; }
+          joinOnline(code);
+        }
+      });
+      document.getElementById('btn-start-local').addEventListener('click', () => {
+        cleanupPeer(); mode = 'local'; chess = new Chess(); gameStatus = 'active'; winner = null; pendingRequest = null; selectedSq = null; myRole = 'w';
+        setCam('w'); applySnapshot(buildSnapshot(), 'created');
+      });
+
+      document.getElementById('btn-lobby-qr').addEventListener('click', () => {
+        const v = document.getElementById('lobby-qr-view');
+        const show = v.classList.contains('hidden');
+        v.classList.toggle('hidden', !show);
+        document.getElementById('lobby-form-view').classList.toggle('hidden', show);
+        if (show) {
+          const url = appBaseUrl();
+          renderQr('lobby-qr-canvas', url, 192);
+          document.getElementById('lobby-qr-url').textContent = url;
+        }
+      });
+      document.getElementById('btn-lobby-qr-back').addEventListener('click', () => {
+        document.getElementById('lobby-qr-view').classList.add('hidden');
+        document.getElementById('lobby-form-view').classList.remove('hidden');
+      });
+      document.getElementById('btn-lobby-copy-url').addEventListener('click', e => copyStr(appBaseUrl(), e.target, 'Link Copied', 'Copy Link'));
+
+      document.getElementById('btn-open-share').addEventListener('click', openShareModal);
+      document.getElementById('btn-waiting-invite').addEventListener('click', openShareModal);
+      document.getElementById('btn-close-share').addEventListener('click', () => {
+        document.getElementById('share-modal').classList.add('hidden');
+        if (currentSnapshot && currentSnapshot.status === 'waiting') document.getElementById('waiting-invite-wrap').classList.remove('hidden');
+      });
+      document.getElementById('btn-copy-code').addEventListener('click', e => copyStr(roomCode, e.target, 'Copied', 'Copy'));
+      document.getElementById('btn-copy-link').addEventListener('click', e => copyStr(inviteUrl(), e.target, 'Link Copied', 'Copy Link'));
+      document.getElementById('btn-native-share').addEventListener('click', e => {
+        if (navigator.share) navigator.share({ title: 'Mesoamerican 3D Chess', text: 'Join my chess match! Code: ' + roomCode, url: inviteUrl() }).catch(() => {});
+        else copyStr(inviteUrl(), e.target, 'Link Copied', 'Share Link');
+      });
+
+      document.querySelectorAll('.promo-btn').forEach(b => b.addEventListener('click', () => { if (pendingPromo) attemptMove(pendingPromo.from, pendingPromo.to, b.dataset.promo); }));
+      document.getElementById('btn-promo-cancel').addEventListener('click', () => { pendingPromo = null; selectedSq = null; document.getElementById('promo-modal').classList.add('hidden'); refreshHighlights(); });
+
+      document.querySelectorAll('[data-close-sheet]').forEach(b => b.addEventListener('click', closeSheets));
+      document.getElementById('dock-lore').addEventListener('click', () => toggleSheet('sheet-lore'));
+      document.getElementById('dock-moves').addEventListener('click', () => toggleSheet('sheet-moves'));
+      document.getElementById('dock-menu').addEventListener('click', () => toggleSheet('sheet-menu'));
+      document.getElementById('cam-side').addEventListener('click', () => setCam(mode === 'local' ? chess.turn() : myRole));
+      document.getElementById('cam-top').addEventListener('click', () => setCam('top'));
+      document.getElementById('cam-orbit').addEventListener('click', () => setCam('orbit'));
+      document.getElementById('btn-toggle-dock').addEventListener('click', e => {
+        const inner = document.getElementById('dock-inner'); const hide = !inner.classList.contains('hidden');
+        inner.classList.toggle('hidden', hide); closeSheets(); e.target.textContent = hide ? 'Show controls' : 'Hide controls';
+      });
+
+      document.getElementById('menu-invite').addEventListener('click', () => { closeSheets(); openShareModal(); });
+      document.getElementById('menu-sound').addEventListener('click', () => { soundOn = !soundOn; document.getElementById('sound-label').textContent = soundOn ? 'On' : 'Off'; });
+      document.getElementById('menu-autoflip').addEventListener('click', () => { autoFlip = !autoFlip; document.getElementById('autoflip-label').textContent = autoFlip ? 'On' : 'Off'; });
+      document.getElementById('menu-undo').addEventListener('click', () => {
+        closeSheets();
+        if (mode === 'local') { chess.undo(); applySnapshot(buildSnapshot(), 'undo'); if (autoFlip) setCam(chess.turn()); }
+        else if (mode === 'host') { pendingRequest = { type: 'undo', from: myRole }; broadcastHostState('req'); toast('Undo request sent.'); }
+        else if (mode === 'guest') { sendNet({ type: 'request_undo' }); toast('Undo request sent.'); }
+      });
+      document.getElementById('menu-draw').addEventListener('click', () => {
+        closeSheets();
+        if (mode === 'host') { pendingRequest = { type: 'draw', from: myRole }; broadcastHostState('req'); toast('Draw offer sent.'); }
+        else if (mode === 'guest') { sendNet({ type: 'offer_draw' }); toast('Draw offer sent.'); }
+      });
+      document.getElementById('menu-resign').addEventListener('click', () => {
+        closeSheets();
+        if (mode === 'host') { gameStatus = 'resigned'; winner = myRole === 'w' ? 'b' : 'w'; pendingRequest = null; broadcastHostState('gameover'); }
+        else if (mode === 'guest') sendNet({ type: 'resign' });
+      });
+      document.getElementById('btn-req-decline').addEventListener('click', () => {
+        const type = pendingRequest ? pendingRequest.type : (currentSnapshot && currentSnapshot.pendingRequest && currentSnapshot.pendingRequest.type);
+        if (mode === 'host') { pendingRequest = null; broadcastHostState('req'); }
+        else if (mode === 'guest') sendNet({ type: type === 'draw' ? 'respond_draw' : 'respond_undo', accept: false });
+      });
+      document.getElementById('btn-req-accept').addEventListener('click', () => {
+        const type = currentSnapshot && currentSnapshot.pendingRequest && currentSnapshot.pendingRequest.type;
+        if (mode === 'host') {
+          if (type === 'draw') { gameStatus = 'draw'; winner = null; pendingRequest = null; broadcastHostState('gameover'); }
+          else if (type === 'undo') { chess.undo(); pendingRequest = null; broadcastHostState('undo'); }
+        } else if (mode === 'guest') sendNet({ type: type === 'draw' ? 'respond_draw' : 'respond_undo', accept: true });
+      });
+      document.getElementById('btn-gameover-rematch').addEventListener('click', () => {
+        if (mode === 'local') { chess = new Chess(); gameStatus = 'active'; winner = null; setCam('w'); applySnapshot(buildSnapshot(), 'reset'); }
+        else if (mode === 'host') {
+          if (pendingRequest && pendingRequest.type === 'rematch' && pendingRequest.from !== myRole) startHostRematch();
+          else { pendingRequest = { type: 'rematch', from: myRole }; broadcastHostState('req'); toast('Rematch request sent.'); }
+        } else if (mode === 'guest') { sendNet({ type: 'request_rematch' }); toast('Rematch request sent.'); }
+      });
+
+      function leaveToLobby() {
+        cleanupPeer(); mode = null; currentSnapshot = null; selectedSq = null; closeSheets();
+        document.getElementById('top-bar').classList.add('hidden');
+        document.getElementById('bottom-dock').classList.add('hidden');
+        document.getElementById('share-modal').classList.add('hidden');
+        document.getElementById('waiting-invite-wrap').classList.add('hidden');
+        document.getElementById('gameover-panel').classList.add('hidden');
+        document.getElementById('request-banner').classList.add('hidden');
+        document.getElementById('lobby-modal').classList.remove('hidden');
+        syncPieces(createInitialPieces(), false);
+        setHighlights(null, [], [], null, null);
+        setCam('orbit');
+      }
+      document.getElementById('menu-leave').addEventListener('click', leaveToLobby);
+      document.getElementById('btn-gameover-lobby').addEventListener('click', leaveToLobby);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Boot scene with orbiting museum board
+      syncPieces(createInitialPieces(), false);
+      const urlRoom = new URLSearchParams(window.location.search).get('room');
+      if (urlRoom && /^[A-Za-z0-9]{4}$/.test(urlRoom)) {
+        document.getElementById('room-code-input').value = urlRoom.toUpperCase();
+        document.getElementById('tab-join').click();
+      }
+
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        if (camPreset === 'orbit') {
+          orbitAng += dt * 0.16;
+          const t = presetPos('orbit');
+          camera.position.lerp(t, 1 - Math.exp(-3.5 * dt));
+        } else if (camGoal) {
+          camera.position.lerp(camGoal, 1 - Math.exp(-6.5 * dt));
+          if (camera.position.distanceTo(camGoal) < 0.06) { camera.position.copy(camGoal); camGoal = null; }
+        }
+        anims.forEach((a, id) => {
+          a.t += dt;
+          const u = Math.min(a.t / a.dur, 1), e = 1 - Math.pow(1 - u, 3);
+          a.group.position.lerpVectors(a.start, a.end, e);
+          a.group.position.y = 0.07 + Math.sin(u * Math.PI) * a.arc;
+          if (u >= 1) { a.group.position.copy(a.end); anims.delete(id); }
+        });
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      animate();
+    })();
+  </script>
+</body>
 </html>
-
-
