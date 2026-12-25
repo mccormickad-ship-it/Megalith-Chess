@@ -1,0 +1,6 @@
+{
+  "name": "Mesoamerican 3D Chess",
+  "description": "Real-time multiplayer 3D Mesoamerican chess designed for phone-to-phone play with shareable room links, QR codes, and archaeological monument lore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mesoamerican 3D Chess — Museum Edition</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Three.js & OrbitControls (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #140f0c;
+      font-family: 'Inter', sans-serif;
+      color: #f4efe6;
+      user-select: none;
+    }
+    .font-display {
+      font-family: 'Cinzel', serif;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    /* Subtle glassmorphism for gallery UI */
+    .glass-panel {
+      background: rgba(20, 15, 12, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(201, 162, 75, 0.28);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+    .btn-museum {
+      background: rgba(34, 24, 18, 0.85);
+      border: 1px solid rgba(201, 162, 75, 0.35);
+      color: #f4efe6;
+      transition: all 0.2s ease;
+    }
+    .btn-museum:hover {
+      background: rgba(201, 162, 75, 0.22);
+      border-color: rgba(201, 162, 75, 0.85);
+      transform: translateY(-1px);
+    }
+    .btn-museum.active {
+      background: linear-gradient(135deg, rgba(47, 163, 168, 0.45), rgba(201, 162, 75, 0.35));
+      border-color: #2fa3a8;
+    }
+    /* Custom scrollbar for lore drawer */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(201, 162, 75, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Museum HUD: Title, Turn Indicator & Captured Counters -->
+  <div class="fixed top-4 left-4 z-20 flex flex-col gap-2.5 max-w-xs pointer-events-none">
+    <div class="glass-panel rounded-xl px-4 py-3 pointer-events-auto">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h1 class="font-display text-base sm:text-lg font-bold tracking-wider text-amber-200 leading-tight">
+            MESOAMERICAN CHESS
+          </h1>
+          <p class="text-[11px] uppercase tracking-widest text-teal-300/90 mt-0.5">
+            Museum Gallery Edition
+          </p>
+        </div>
+      </div>
+
+      <!-- Turn & Status Bar -->
+      <div class="mt-3 pt-2.5 border-t border-amber-500/20 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span id="turn-swatch" class="w-3.5 h-3.5 rounded-full border border-amber-200/80 shadow-sm" style="background:#e8e0d0;"></span>
+          <span id="turn-label" class="text-xs sm:text-sm font-semibold text-stone-100">Bone &amp; Gold to move</span>
+        </div>
+        <span id="status-badge" class="hidden text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-600/80 text-white border border-rose-300/40">
+          CHECK
+        </span>
+      </div>
+
+      <!-- Captured Pieces Counter -->
+      <div class="mt-2.5 flex items-center justify-between text-[11px] text-stone-300/90">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#e8e0d0] inline-block"></span>
+          <span>Lost: <strong id="lost-white" class="text-amber-200">0</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#2fa3a8] inline-block"></span>
+          <span>Lost: <strong id="lost-black" class="text-teal-300">0</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Subtle Interaction Hint -->
+    <div id="hint-pill" class="glass-panel rounded-lg px-3 py-1.5 text-[11px] text-stone-300/90 inline-block w-fit">
+      Click any piece to inspect &amp; move &bull; Drag to orbit
+    </div>
+  </div>
+
+  <!-- Right-Side Translucent Lore Drawer -->
+  <aside id="lore-drawer" class="fixed top-4 right-4 z-20 w-72 sm:w-80 max-h-[calc(100vh-6rem)] overflow-y-auto glass-panel rounded-xl transition-all duration-300">
+    <!-- Drawer Header -->
+    <div class="px-4 py-3 border-b border-amber-500/20 flex items-center justify-between">
+      <div>
+        <span class="text-[10px] uppercase tracking-widest text-teal-300/90 font-semibold">Archaeological Lore</span>
+        <h2 id="lore-title" class="font-display text-sm sm:text-base font-bold text-amber-200 leading-snug">
+          Select a Piece
+        </h2>
+      </div>
+      <button id="toggle-lore-btn" class="p-1.5 rounded-lg hover:bg-white/10 text-stone-300 text-xs" title="Collapse / Expand">
+        &times;
+      </button>
+    </div>
+
+    <!-- Drawer Body -->
+    <div id="lore-body" class="p-4 space-y-3 text-xs sm:text-sm">
+      <div id="lore-empty" class="text-stone-300/80 leading-relaxed space-y-2">
+        <p>Every carved monument on this board maps to a real-world Mesoamerican archaeological site.</p>
+        <p class="text-[11px] text-amber-200/80">
+          <strong class="text-stone-100">Bone &amp; Gold:</strong> Classic Maya &amp; Gulf Coast<br />
+          <strong class="text-teal-300">Obsidian &amp; Turquoise:</strong> Highland &amp; Valley of Mexico
+        </p>
+      </div>
+
+      <div id="lore-content" class="hidden space-y-3">
+        <!-- Badges -->
+        <div class="flex flex-wrap gap-1.5">
+          <span id="lore-side" class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-200 border border-amber-400/30">
+            Bone &amp; Gold
+          </span>
+          <span id="lore-rank" class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-teal-500/20 text-teal-200 border border-teal-400/30">
+            King (E1)
+          </span>
+        </div>
+
+        <!-- Monument & Location -->
+        <div class="space-y-1.5 bg-black/25 rounded-lg p-3 border border-white/5">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-stone-400">Monument</div>
+            <div id="lore-monument" class="font-semibold text-stone-100">Temple I (Great Jaguar)</div>
+          </div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-stone-400">Site &amp; Location</div>
+            <div id="lore-location" class="text-stone-200">Tikal, Petén, Guatemala</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-stone-400">GPS Coordinates</div>
+              <div id="lore-coords" class="font-mono text-[11px] text-teal-300">17.2220° N, 89.6237° W</div>
+            </div>
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-stone-400">Era</div>
+              <div id="lore-era" class="text-[11px] text-amber-200/90">Classic Maya</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Architectural Description -->
+        <p id="lore-desc" class="text-xs text-stone-300 leading-relaxed">
+          Description goes here.
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Reopen Lore Button (when collapsed) -->
+  <button id="reopen-lore-btn" class="hidden fixed top-4 right-4 z-20 glass-panel rounded-xl px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 transition">
+    Lore Drawer
+  </button>
+
+  <!-- Bottom Control Bar -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 glass-panel rounded-2xl max-w-[95vw]">
+    <button data-cam="white" class="btn-museum active rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-medium">White View</button>
+    <button data-cam="black" class="btn-museum rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-medium">Black View</button>
+    <button data-cam="top" class="btn-museum rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-medium">Top-Down</button>
+    <button data-cam="orbit" id="btn-orbit" class="btn-museum rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-medium">Museum Orbit</button>
+    <div class="w-px h-5 bg-amber-500/25 mx-0.5 hidden sm:block"></div>
+    <button id="btn-undo" class="btn-museum rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-medium">Undo</button>
+    <button id="btn-reset" class="btn-museum rounded-xl px-3 py-1.5 text-[11px] sm:text-xs font-medium text-amber-200">Reset</button>
+    <button id="btn-sound" class="btn-museum rounded-xl px-2.5 py-1.5 text-[11px] sm:text-xs font-medium" title="Toggle Sound">SFX: On</button>
+  </div>
+
+  <!-- Game Over / Check Notification Modal -->
+  <div id="gameover-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-2xl max-w-sm w-full p-6 text-center space-y-4 border border-amber-400/50">
+      <h2 id="gameover-title" class="font-display text-2xl font-bold text-amber-200">CHECKMATE</h2>
+      <p id="gameover-subtitle" class="text-sm text-stone-200">Bone &amp; Gold claims the temple.</p>
+      <button id="gameover-reset-btn" class="btn-museum w-full rounded-xl py-2.5 text-sm font-semibold text-amber-200">
+        Start New Match
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. AUDIO SYNTHESIS (Web Audio API — zero external URLs)
+    // =========================================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playStoneSound(type = 'move') {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'select') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(480, now + 0.06);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } else if (type === 'capture') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.exponentialRampToValueAtTime(55, now + 0.16);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        } else {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(95, now + 0.1);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.start(now);
+          osc.stop(now + 0.13);
+        }
+      } catch (e) {
+        // Silently ignore audio errors in restricted environments
+      }
+    }
+
+    // =========================================================================
+    // 2. ARCHAEOLOGICAL ROSTER METADATA (Locked-in 16-piece mapping)
+    // =========================================================================
+    const FILES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+    const BACK_RANK_ROSTER = [
+      {
+        type: 'rook',
+        variant: 'el_castillo',
+        rank: 'Queenside Rook',
+        monument: 'Temple of Kukulcán (El Castillo)',
+        location: 'Chichén Itzá, Yucatán, Mexico',
+        coords: '20.6829° N, 88.5686° W',
+        era: 'Late Classic / Terminal Maya',
+        desc: 'A 9-tiered stepped pyramid with four steep central staircases designed so the equinox sun casts a descending feathered serpent shadow.'
+      },
+      {
+        type: 'knight',
+        variant: 'palace_jaguars',
+        rank: 'Queenside Knight',
+        monument: 'Palace of the Jaguars',
+        location: 'Teotihuacán, State of Mexico',
+        coords: '19.6925° N, 98.8438° W',
+        era: 'Classic Teotihuacán',
+        desc: 'Guardian jaguar-warrior motif inspired by the vibrant murals and carved stone reliefs surrounding the ancient highland metropolis.'
+      },
+      {
+        type: 'bishop',
+        variant: 'palenque',
+        rank: 'Queenside Bishop',
+        monument: 'Temple of the Inscriptions',
+        location: 'Palenque, Chiapas, Mexico',
+        coords: '17.4848° N, 92.0459° W',
+        era: 'Classic Maya',
+        desc: 'Slender priestly stele figure holding a ceremonial serpent bar, echoing the carved limestone reliefs of Kʼinich Janaabʼ Pakal’s tomb.'
+      },
+      {
+        type: 'queen',
+        variant: 'uxmal',
+        rank: 'Queen',
+        monument: 'House of the Governor',
+        location: 'Uxmal, Yucatán, Mexico',
+        coords: '20.3594° N, 89.7714° W',
+        era: 'Puuc Classic Maya',
+        desc: 'Ornate royal figure adorned with a broad collar pectoral, circular medallion, and flaring double-plumed headdress honoring Maya royalty.'
+      },
+      {
+        type: 'king',
+        variant: 'tikal',
+        rank: 'King',
+        monument: 'Temple I (Temple of the Great Jaguar)',
+        location: 'Tikal, Petén, Guatemala',
+        coords: '17.2220° N, 89.6237° W',
+        era: 'Classic Maya',
+        desc: 'Tallest commanding figure on the board, crowned in towering tiered quetzal plumes representing the divine ruler (Ajaw) of Tikal.'
+      },
+      {
+        type: 'bishop',
+        variant: 'copan',
+        rank: 'Kingside Bishop',
+        monument: 'Great Plaza Stelae',
+        location: 'Copán, Honduras',
+        coords: '14.8400° N, 89.1400° W',
+        era: 'Classic Maya',
+        desc: 'High priest figure echoing the deeply sculpted limestone stelae and glyphic panels standing across Copán’s Great Plaza.'
+      },
+      {
+        type: 'knight',
+        variant: 'ballcourt_jaguars',
+        rank: 'Kingside Knight',
+        monument: 'Temple of the Jaguars (Great Ballcourt)',
+        location: 'Chichén Itzá, Yucatán, Mexico',
+        coords: '20.6844° N, 88.5697° W',
+        era: 'Terminal Classic Maya',
+        desc: 'Crouching jaguar military order totem with geometric shield crest and protruding fangs overlooking the Great Ballcourt.'
+      },
+      {
+        type: 'rook',
+        variant: 'pyramid_sun',
+        rank: 'Kingside Rook',
+        monument: 'Pyramid of the Sun',
+        location: 'Teotihuacán, State of Mexico',
+        coords: '19.6923° N, 98.8435° W',
+        era: 'Classic Teotihuacán',
+        desc: 'A broad, monumental 5-tiered stepped pyramid anchoring the Avenue of the Dead with a wide footprint and commanding central staircase.'
+      }
+    ];
+
+    const PAWN_ROSTER = [
+      { monument: 'San Lorenzo Monument 1 (El Rey)', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Colossal basalt head featuring a classic smooth domed helmet and bold brow ridge.', hScale: 1.00, capTilt: 0.0, wideFactor: 1.02 },
+      { monument: 'San Lorenzo Monument 4', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Carved monolithic head distinguished by an asymmetric rope-band trim across the forehead.', hScale: 0.96, capTilt: 0.06, wideFactor: 0.98 },
+      { monument: 'San Lorenzo Monument 5', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Slightly narrower jawline flanked by vertical earflare bars in volcanic stone.', hScale: 0.99, capTilt: -0.04, wideFactor: 0.95 },
+      { monument: 'San Lorenzo Monument 7', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Flattened crest cap with broad cheekbones and a stern, weathered gaze.', hScale: 0.94, capTilt: 0.02, wideFactor: 1.05 },
+      { monument: 'San Lorenzo Monument 8', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Deep-set eyes and slightly parted lips carved into dense Gulf Coast basalt.', hScale: 1.02, capTilt: -0.03, wideFactor: 1.00 },
+      { monument: 'San Lorenzo Monument 10', location: 'San Lorenzo Tenochtitlán, Veracruz', coords: '17.7528° N, 94.7564° W', era: 'Olmec (c. 1200–900 BCE)', desc: 'Distinct diagonal strap ridge running down the temples of its close-fitting helmet.', hScale: 0.97, capTilt: 0.05, wideFactor: 0.97 },
+      { monument: 'La Venta Monument 1', location: 'La Venta, Tabasco, Mexico', coords: '18.1031° N, 94.0414° W', era: 'Olmec (c. 900–400 BCE)', desc: 'Taller crown profile with a raised frontal headband notch excavated at La Venta.', hScale: 1.05, capTilt: 0.0, wideFactor: 0.99 },
+      { monument: 'La Venta Monument 4', location: 'La Venta, Tabasco, Mexico', coords: '18.1031° N, 94.0414° W', era: 'Olmec (c. 900–400 BCE)', desc: 'Squarer, heavy boulder silhouette featuring a recessed chin line and thick earflares.', hScale: 0.95, capTilt: -0.05, wideFactor: 1.06 }
+    ];
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, RENDERER & GALLERY LIGHTING
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x16110e);
+    scene.fog = new THREE.FogExp2(0x16110e, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 11.5, 13.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 5.5;
+    controls.maxDistance = 26;
+    controls.maxPolarAngle = Math.PI / 2 - 0.06;
+    controls.target.set(0, 0.5, 0);
+
+    // Warm gallery lighting
+    const hemiLight = new THREE.HemisphereLight(0xffe9c8, 0x26201c, 0.65);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.35);
+    keyLight.position.set(8, 16, 10);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 40;
+    const d = 9.5;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLightGold = new THREE.PointLight(0xd9a84e, 0.55, 28);
+    rimLightGold.position.set(-10, 6, -8);
+    scene.add(rimLightGold);
+
+    const rimLightTeal = new THREE.PointLight(0x2fa3a8, 0.45, 26);
+    rimLightTeal.position.set(10, 5, -9);
+    scene.add(rimLightTeal);
+
+    // =========================================================================
+    // 4. PROCEDURAL CANVAS TEXTURES (Aztec Sun Stone, Mitla Border, Wood Grain)
+    // =========================================================================
+    function createWoodTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#5a2d1c';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 140; i++) {
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(32, 14, 7, 0.25)' : 'rgba(122, 68, 42, 0.16)';
+        ctx.lineWidth = 1 + Math.random() * 3;
+        ctx.beginPath();
+        const y = Math.random() * 512;
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 512; x += 64) {
+          ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * 5);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createSunStoneTileTexture(isLight) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      // Base color
+      ctx.fillStyle = isLight ? '#e8e0d0' : '#1f2328';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Subtle stone grain speckles
+      for (let i = 0; i < 320; i++) {
+        ctx.fillStyle = isLight
+          ? `rgba(120, 100, 75, ${Math.random() * 0.09})`
+          : `rgba(47, 163, 168, ${Math.random() * 0.08})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 2, 2);
+      }
+
+      // Aztec Sun Stone radial motif
+      ctx.save();
+      ctx.translate(128, 128);
+      const strokeMain = isLight ? 'rgba(65, 48, 30, 0.42)' : 'rgba(47, 163, 168, 0.55)';
+      const strokeAccent = isLight ? 'rgba(201, 162, 75, 0.58)' : 'rgba(130, 224, 228, 0.35)';
+
+      ctx.strokeStyle = strokeMain;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10 - 128, 10 - 128, 236, 236);
+
+      [94, 72, 46, 22].forEach((r, idx) => {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.strokeStyle = idx % 2 === 0 ? strokeMain : strokeAccent;
+        ctx.lineWidth = idx === 0 ? 4 : 2.5;
+        ctx.stroke();
+      });
+
+      // Radial rays
+      for (let a = 0; a < 16; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * 46, Math.sin(ang) * 46);
+        ctx.lineTo(Math.cos(ang) * 94, Math.sin(ang) * 94);
+        ctx.strokeStyle = a % 2 === 0 ? strokeMain : strokeAccent;
+        ctx.lineWidth = a % 2 === 0 ? 3 : 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createMitlaBorderTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+
+      // Turquoise stone inlay background
+      ctx.fillStyle = '#2fa3a8';
+      ctx.fillRect(0, 0, 1024, 128);
+
+      // Dark carved recess border lines
+      ctx.fillStyle = '#183b3e';
+      ctx.fillRect(0, 0, 1024, 12);
+      ctx.fillRect(0, 116, 1024, 12);
+
+      // Step-fret (xicalcoliuhqui) pattern repeat
+      ctx.strokeStyle = '#143235';
+      ctx.lineWidth = 10;
+      const step = 128;
+      for (let x = 0; x < 1024; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x + 12, 100);
+        ctx.lineTo(x + 12, 28);
+        ctx.lineTo(x + 88, 28);
+        ctx.lineTo(x + 88, 76);
+        ctx.lineTo(x + 48, 76);
+        ctx.lineTo(x + 48, 52);
+        ctx.lineTo(x + 68, 52);
+        ctx.stroke();
+
+        // Gold corner dot accent
+        ctx.fillStyle = '#c9a24b';
+        ctx.fillRect(x + 100, 56, 14, 14);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(3, 1);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createGlyphInlayTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1e5c60';
+      ctx.fillRect(0, 0, 512, 96);
+
+      for (let i = 0; i < 6; i++) {
+        const x = 18 + i * 82;
+        ctx.fillStyle = '#e6decb';
+        ctx.fillRect(x, 14, 64, 68);
+        ctx.strokeStyle = '#1f2328';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x + 6, 20, 52, 56);
+        ctx.beginPath();
+        ctx.arc(x + 32, 48, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#c9a24b';
+        ctx.fillRect(x + 20, 26, 24, 6);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    // =========================================================================
+    // 5. SHARED PIECE MATERIALS
+    // =========================================================================
+    const MATERIALS = {
+      white: {
+        primary: new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.75, metalness: 0.08 }),
+        accent: new THREE.MeshStandardMaterial({ color: 0xc9a24b, roughness: 0.32, metalness: 0.85 })
+      },
+      black: {
+        primary: new THREE.MeshStandardMaterial({ color: 0x1f2328, roughness: 0.45, metalness: 0.18 }),
+        accent: new THREE.MeshStandardMaterial({ color: 0x2fa3a8, roughness: 0.50, metalness: 0.28 })
+      },
+      highlightLegal: new THREE.MeshBasicMaterial({ color: 0x2fa3a8, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+      highlightCapture: new THREE.MeshBasicMaterial({ color: 0xe05a47, transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
+      highlightSelected: new THREE.MeshBasicMaterial({ color: 0xc9a24b, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
+    };
+
+    // =========================================================================
+    // 6. BOARD & GALLERY TABLE CONSTRUCTION
+    // =========================================================================
+    const TILE_SIZE = 1.15;
+    const BOARD_DIM = TILE_SIZE * 8;
+    const woodTex = createWoodTexture();
+    const mitlaTex = createMitlaBorderTexture();
+    const glyphTex = createGlyphInlayTexture();
+    const lightTileTex = createSunStoneTileTexture(true);
+    const darkTileTex = createSunStoneTileTexture(false);
+
+    // Table surface beneath the chess box
+    const tableGeo = new THREE.CylinderGeometry(16, 16, 0.5, 48);
+    const tableMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0x3b1f14, roughness: 0.82, metalness: 0.05 });
+    const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+    tableMesh.position.y = -0.95;
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // Raised mahogany/cedar box frame
+    const frameMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0x5a2d1c, roughness: 0.65, metalness: 0.08 });
+    const frameBase = new THREE.Mesh(new THREE.BoxGeometry(BOARD_DIM + 2.2, 0.8, BOARD_DIM + 2.2), frameMat);
+    frameBase.position.y = -0.35;
+    frameBase.castShadow = true;
+    frameBase.receiveShadow = true;
+    scene.add(frameBase);
+
+    // Mitla turquoise step-fret border strips on top perimeter
+    const mitlaMat = new THREE.MeshStandardMaterial({ map: mitlaTex, roughness: 0.48, metalness: 0.15 });
+    const borderW = BOARD_DIM + 1.05;
+    const stripThick = 0.52;
+    const stripHeight = 0.08;
+    const stripPositions = [
+      { x: 0, z: -(BOARD_DIM / 2 + stripThick / 2), w: borderW + stripThick, d: stripThick },
+      { x: 0, z: (BOARD_DIM / 2 + stripThick / 2), w: borderW + stripThick, d: stripThick },
+      { x: -(BOARD_DIM / 2 + stripThick / 2), z: 0, w: stripThick, d: BOARD_DIM },
+      { x: (BOARD_DIM / 2 + stripThick / 2), z: 0, w: stripThick, d: BOARD_DIM }
+    ];
+    stripPositions.forEach(p => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, stripHeight, p.d), mitlaMat);
+      m.position.set(p.x, 0.06, p.z);
+      m.receiveShadow = true;
+      scene.add(m);
+    });
+
+    // Side plinth glyph inlays on front/back edges
+    const glyphMat = new THREE.MeshStandardMaterial({ map: glyphTex, roughness: 0.55, metalness: 0.15 });
+    const frontGlyph = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.48, 0.14), glyphMat);
+    frontGlyph.position.set(0, -0.32, (BOARD_DIM + 2.2) / 2 + 0.02);
+    scene.add(frontGlyph);
+    const backGlyph = frontGlyph.clone();
+    backGlyph.position.z = -((BOARD_DIM + 2.2) / 2 + 0.02);
+    scene.add(backGlyph);
+
+    // 8×8 Interactive Board Tiles
+    const tiles = [];
+    const tileMeshes = [];
+    const highlightMeshes = [];
+
+    function boardToWorld(r, c) {
+      return {
+        x: (c - 3.5) * TILE_SIZE,
+        z: (r - 3.5) * TILE_SIZE
+      };
+    }
+
+    const tileGeo = new THREE.BoxGeometry(TILE_SIZE - 0.02, 0.1, TILE_SIZE - 0.02);
+    const lightTileMat = new THREE.MeshStandardMaterial({ map: lightTileTex, roughness: 0.68, metalness: 0.08 });
+    const darkTileMat = new THREE.MeshStandardMaterial({ map: darkTileTex, roughness: 0.48, metalness: 0.18 });
+
+    for (let r = 0; r < 8; r++) {
+      tiles[r] = [];
+      for (let c = 0; c < 8; c++) {
+        const isLight = (r + c) % 2 === 0;
+        const tile = new THREE.Mesh(tileGeo, isLight ? lightTileMat : darkTileMat);
+        const pos = boardToWorld(r, c);
+        tile.position.set(pos.x, 0.02, pos.z);
+        tile.receiveShadow = true;
+        tile.userData = { type: 'tile', row: r, col: c };
+        scene.add(tile);
+        tiles[r][c] = tile;
+        tileMeshes.push(tile);
+      }
+    }
+
+    function clearHighlights() {
+      highlightMeshes.forEach(m => scene.remove(m));
+      highlightMeshes.length = 0;
+    }
+
+    function showHighlight(r, c, kind = 'legal') {
+      const pos = boardToWorld(r, c);
+      let mesh;
+      if (kind === 'selected') {
+        mesh = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.52, 24), MATERIALS.highlightSelected);
+      } else if (kind === 'capture') {
+        mesh = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.5, 24), MATERIALS.highlightCapture);
+      } else {
+        mesh = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20), MATERIALS.highlightLegal);
+      }
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(pos.x, 0.085, pos.z);
+      scene.add(mesh);
+      highlightMeshes.push(mesh);
+    }
+
+    // =========================================================================
+    // 7. PROCEDURAL 3D PIECE MODELS
+    // =========================================================================
+    function addPart(group, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    }
+
+    function buildPieceMesh(piece) {
+      const g = new THREE.Group();
+      const matP = MATERIALS[piece.color].primary;
+      const matA = MATERIALS[piece.color].accent;
+
+      // Subtle carved square plinth base for all pieces
+      addPart(g, new THREE.BoxGeometry(0.82, 0.12, 0.82), matP, 0, 0.06, 0);
+      addPart(g, new THREE.BoxGeometry(0.76, 0.04, 0.76), matA, 0, 0.13, 0);
+
+      if (piece.type === 'rook') {
+        if (piece.variant === 'el_castillo') {
+          // A1/A8: El Castillo — 9-tiered stacked pyramid + 4 staircases + top temple
+          let y = 0.15;
+          for (let i = 0; i < 9; i++) {
+            const w = 0.74 - i * 0.048;
+            const h = 0.095;
+            addPart(g, new THREE.BoxGeometry(w, h, w), i % 3 === 0 ? matA : matP, 0, y + h / 2, 0);
+            y += h;
+          }
+          // 4 steep central staircase ramps
+          for (let s = 0; s < 4; s++) {
+            const stair = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.94, 0.1), matP);
+            const ang = s * (Math.PI / 2);
+            stair.position.set(Math.sin(ang) * 0.27, 0.56, Math.cos(ang) * 0.27);
+            stair.rotation.y = ang;
+            stair.rotation.x = -0.26;
+            stair.castShadow = true;
+            g.add(stair);
+          }
+          // Upper temple sanctuary
+          addPart(g, new THREE.BoxGeometry(0.28, 0.22, 0.28), matP, 0, y + 0.11, 0);
+          addPart(g, new THREE.BoxGeometry(0.32, 0.06, 0.32), matA, 0, y + 0.24, 0);
+        } else {
+          // H1/H8: Pyramid of the Sun — broader 5-tiered stepped pyramid + central stair
+          let y = 0.15;
+          for (let i = 0; i < 5; i++) {
+            const w = 0.84 - i * 0.10;
+            const h = 0.16;
+            addPart(g, new THREE.BoxGeometry(w, h, w), i === 4 ? matA : matP, 0, y + h / 2, 0);
+            y += h;
+          }
+          // Prominent front staircase
+          addPart(g, new THREE.BoxGeometry(0.26, 0.85, 0.14), matA, 0, 0.52, 0.31, -0.32, 0, 0);
+          // Flat sanctuary cap
+          addPart(g, new THREE.BoxGeometry(0.32, 0.14, 0.32), matP, 0, y + 0.07, 0);
+        }
+      } else if (piece.type === 'knight') {
+        // Seated jaguar-warrior torso with rounded ears, open-jaw helmet crest, pauldrons & fangs
+        addPart(g, new THREE.BoxGeometry(0.56, 0.42, 0.48), matP, 0, 0.35, 0);
+        // Shoulders / pauldrons
+        addPart(g, new THREE.BoxGeometry(0.72, 0.22, 0.36), matA, 0, 0.56, 0);
+        // Jaguar head helmet
+        addPart(g, new THREE.BoxGeometry(0.46, 0.40, 0.46), matP, 0, 0.82, 0.04);
+        // Snout & open jaw
+        addPart(g, new THREE.BoxGeometry(0.28, 0.14, 0.22), matA, 0, 0.72, 0.26);
+        // Fangs
+        addPart(g, new THREE.ConeGeometry(0.035, 0.12, 6), matP, -0.09, 0.65, 0.32, Math.PI, 0, 0);
+        addPart(g, new THREE.ConeGeometry(0.035, 0.12, 6), matP, 0.09, 0.65, 0.32, Math.PI, 0, 0);
+        // Rounded jaguar ears
+        addPart(g, new THREE.CylinderGeometry(0.09, 0.09, 0.10, 12), matA, -0.18, 1.04, 0.02, Math.PI / 2, 0, 0);
+        addPart(g, new THREE.CylinderGeometry(0.09, 0.09, 0.10, 12), matA, 0.18, 1.04, 0.02, Math.PI / 2, 0, 0);
+      } else if (piece.type === 'bishop') {
+        // Slender vertical stele column with robe skirt, serpent bar & stepped miter headdress
+        addPart(g, new THREE.CylinderGeometry(0.20, 0.30, 0.72, 8), matP, 0, 0.50, 0);
+        // Diagonal ceremonial serpent bar across chest
+        addPart(g, new THREE.BoxGeometry(0.56, 0.08, 0.12), matA, 0, 0.74, 0.16, 0, 0, 0.25);
+        // Head
+        addPart(g, new THREE.BoxGeometry(0.28, 0.28, 0.28), matP, 0, 0.98, 0);
+        // Tall stepped priestly headdress
+        addPart(g, new THREE.BoxGeometry(0.38, 0.18, 0.22), matA, 0, 1.20, -0.02);
+        addPart(g, new THREE.BoxGeometry(0.26, 0.22, 0.18), matP, 0, 1.38, -0.02);
+        addPart(g, new THREE.BoxGeometry(0.14, 0.16, 0.14), matA, 0, 1.54, -0.02);
+      } else if (piece.type === 'queen') {
+        // Draped tunic, wide collar pectoral, medallion, double-plumed crest flaring left/right
+        addPart(g, new THREE.CylinderGeometry(0.24, 0.36, 0.85, 10), matP, 0, 0.56, 0);
+        // Wide collar pectoral & medallion
+        addPart(g, new THREE.TorusGeometry(0.24, 0.055, 8, 18), matA, 0, 0.92, 0, Math.PI / 2, 0, 0);
+        addPart(g, new THREE.CylinderGeometry(0.10, 0.10, 0.06, 16), matA, 0, 0.74, 0.25, Math.PI / 2, 0, 0);
+        // Head
+        addPart(g, new THREE.BoxGeometry(0.30, 0.30, 0.28), matP, 0, 1.15, 0);
+        // Double-plumed flaring crest
+        addPart(g, new THREE.BoxGeometry(0.24, 0.34, 0.14), matA, -0.18, 1.42, -0.04, 0, 0, 0.35);
+        addPart(g, new THREE.BoxGeometry(0.24, 0.34, 0.14), matA, 0.18, 1.42, -0.04, 0, 0, -0.35);
+        addPart(g, new THREE.SphereGeometry(0.12, 12, 12), matA, 0, 1.38, 0);
+      } else if (piece.type === 'king') {
+        // Tallest piece: regal torso, wide belt, ceremonial scepter, tiered quetzal feathered headdress
+        addPart(g, new THREE.CylinderGeometry(0.26, 0.38, 0.95, 8), matP, 0, 0.62, 0);
+        // Wide gold/turquoise belt
+        addPart(g, new THREE.BoxGeometry(0.62, 0.14, 0.56), matA, 0, 0.58, 0);
+        // Vertical ceremonial scepter
+        addPart(g, new THREE.CylinderGeometry(0.035, 0.035, 1.25, 8), matA, 0.34, 0.85, 0.12);
+        addPart(g, new THREE.OctahedronGeometry(0.09, 0), matA, 0.34, 1.48, 0.12);
+        // Head
+        addPart(g, new THREE.BoxGeometry(0.32, 0.34, 0.30), matP, 0, 1.26, 0);
+        // Towering tiered headdress & headband
+        addPart(g, new THREE.BoxGeometry(0.46, 0.10, 0.34), matA, 0, 1.45, 0);
+        addPart(g, new THREE.BoxGeometry(0.62, 0.24, 0.14), matP, 0, 1.62, -0.05);
+        addPart(g, new THREE.BoxGeometry(0.42, 0.26, 0.12), matA, 0, 1.84, -0.05);
+        addPart(g, new THREE.ConeGeometry(0.14, 0.26, 6), matA, 0, 2.06, -0.05);
+      } else if (piece.type === 'pawn') {
+        // Olmec Colossal Head — blocky helmeted boulder silhouette with subtle per-file variation
+        const hs = piece.hScale || 1.0;
+        const wf = piece.wideFactor || 1.0;
+        const ct = piece.capTilt || 0.0;
+        // Main carved head boulder
+        const head = addPart(g, new THREE.SphereGeometry(0.34, 14, 12), matP, 0, 0.44 * hs, 0);
+        head.scale.set(wf, 1.08 * hs, 0.96);
+        // Helmet / headband cap
+        const cap = addPart(g, new THREE.CylinderGeometry(0.32 * wf, 0.36 * wf, 0.20, 12), matA, 0, 0.68 * hs, 0, ct, 0, 0);
+        // Heavy brow ridge
+        addPart(g, new THREE.BoxGeometry(0.44 * wf, 0.09, 0.18), matP, 0, 0.54 * hs, 0.24);
+        // Broad flat nose
+        addPart(g, new THREE.BoxGeometry(0.14, 0.14, 0.12), matP, 0, 0.43 * hs, 0.31);
+        // Thick lips
+        addPart(g, new THREE.BoxGeometry(0.24, 0.08, 0.10), matA, 0, 0.30 * hs, 0.29);
+        // Earflares
+        addPart(g, new THREE.CylinderGeometry(0.08, 0.08, 0.08, 10), matA, -0.34 * wf, 0.44 * hs, 0.0, 0, 0, Math.PI / 2);
+        addPart(g, new THREE.CylinderGeometry(0.08, 0.08, 0.08, 10), matA, 0.34 * wf, 0.44 * hs, 0.0, 0, 0, Math.PI / 2);
+      }
+
+      // Face opposing sides toward each other
+      g.rotation.y = piece.color === 'white' ? Math.PI : 0;
+      g.traverse(child => {
+        if (child.isMesh) child.userData = { type: 'piece', pieceId: piece.id };
+      });
+      return g;
+    }
+
+    // =========================================================================
+    // 8. CHESS GAME STATE, LOGIC & HISTORY
+    // =========================================================================
+    let board = [];
+    let turn = 'white';
+    let selectedSquare = null;
+    let legalMoves = [];
+    let moveHistory = [];
+    let lostCount = { white: 0, black: 0 };
+    let pieceMeshesMap = new Map();
+    let nextPieceId = 1;
+    let gameOver = false;
+
+    function createPieceData(color, col, isBackRank) {
+      const sideName = color === 'white' ? 'Bone & Gold' : 'Obsidian & Turquoise';
+      if (isBackRank) {
+        const meta = BACK_RANK_ROSTER[col];
+        return {
+          id: nextPieceId++,
+          color,
+          sideName,
+          type: meta.type,
+          variant: meta.variant,
+          rank: meta.rank,
+          monument: meta.monument,
+          location: meta.location,
+          coords: meta.coords,
+          era: meta.era,
+          desc: meta.desc,
+          moved: false
+        };
+      } else {
+        const pMeta = PAWN_ROSTER[col];
+        return {
+          id: nextPieceId++,
+          color,
+          sideName,
+          type: 'pawn',
+          variant: 'olmec_head',
+          rank: `Pawn (${FILES[col]}-File)`,
+          monument: pMeta.monument,
+          location: pMeta.location,
+          coords: pMeta.coords,
+          era: pMeta.era,
+          desc: pMeta.desc,
+          hScale: pMeta.hScale,
+          capTilt: pMeta.capTilt,
+          wideFactor: pMeta.wideFactor,
+          moved: false
+        };
+      }
+    }
+
+    function clearAllPieceMeshes() {
+      pieceMeshesMap.forEach(mesh => scene.remove(mesh));
+      pieceMeshesMap.clear();
+    }
+
+    function spawnPieceMesh(piece, r, c) {
+      const mesh = buildPieceMesh(piece);
+      const pos = boardToWorld(r, c);
+      mesh.position.set(pos.x, 0.07, pos.z);
+      scene.add(mesh);
+      pieceMeshesMap.set(piece.id, mesh);
+    }
+
+    function initGame() {
+      clearAllPieceMeshes();
+      clearHighlights();
+      board = Array.from({ length: 8 }, () => Array(8).fill(null));
+      turn = 'white';
+      selectedSquare = null;
+      legalMoves = [];
+      moveHistory = [];
+      lostCount = { white: 0, black: 0 };
+      gameOver = false;
+      nextPieceId = 1;
+
+      // Side B (Obsidian & Turquoise) on rows 0 (Rank 8) and 1 (Rank 7)
+      for (let c = 0; c < 8; c++) {
+        board[0][c] = createPieceData('black', c, true);
+        spawnPieceMesh(board[0][c], 0, c);
+        board[1][c] = createPieceData('black', c, false);
+        spawnPieceMesh(board[1][c], 1, c);
+      }
+      // Side A (Bone & Gold) on rows 6 (Rank 2) and 7 (Rank 1)
+      for (let c = 0; c < 8; c++) {
+        board[6][c] = createPieceData('white', c, false);
+        spawnPieceMesh(board[6][c], 6, c);
+        board[7][c] = createPieceData('white', c, true);
+        spawnPieceMesh(board[7][c], 7, c);
+      }
+
+      document.getElementById('gameover-modal').classList.add('hidden');
+      updateHUD();
+    }
+
+    function inBounds(r, c) {
+      return r >= 0 && r < 8 && c >= 0 && c < 8;
+    }
+
+    function getPseudoMoves(state, r, c) {
+      const p = state[r][c];
+      if (!p) return [];
+      const moves = [];
+      const dir = p.color === 'white' ? -1 : 1;
+
+      if (p.type === 'pawn') {
+        const r1 = r + dir;
+        if (inBounds(r1, c) && !state[r1][c]) {
+          moves.push({ r: r1, c });
+          const startRow = p.color === 'white' ? 6 : 1;
+          const r2 = r + dir * 2;
+          if (r === startRow && inBounds(r2, c) && !state[r2][c]) {
+            moves.push({ r: r2, c });
+          }
+        }
+        [-1, 1].forEach(dc => {
+          const nr = r + dir, nc = c + dc;
+          if (inBounds(nr, nc) && state[nr][nc] && state[nr][nc].color !== p.color) {
+            moves.push({ r: nr, c: nc, capture: true });
+          }
+        });
+      } else if (p.type === 'knight') {
+        [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(([dr, dc]) => {
+          const nr = r + dr, nc = c + dc;
+          if (inBounds(nr, nc) && (!state[nr][nc] || state[nr][nc].color !== p.color)) {
+            moves.push({ r: nr, c: nc, capture: !!state[nr][nc] });
+          }
+        });
+      } else if (p.type === 'king') {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const nr = r + dr, nc = c + dc;
+            if (inBounds(nr, nc) && (!state[nr][nc] || state[nr][nc].color !== p.color)) {
+              moves.push({ r: nr, c: nc, capture: !!state[nr][nc] });
+            }
+          }
+        }
+      } else {
+        const dirs = [];
+        if (p.type === 'rook' || p.type === 'queen') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+        if (p.type === 'bishop' || p.type === 'queen') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+        dirs.forEach(([dr, dc]) => {
+          let nr = r + dr, nc = c + dc;
+          while (inBounds(nr, nc)) {
+            if (!state[nr][nc]) {
+              moves.push({ r: nr, c: nc });
+            } else {
+              if (state[nr][nc].color !== p.color) moves.push({ r: nr, c: nc, capture: true });
+              break;
+            }
+            nr += dr;
+            nc += dc;
+          }
+        });
+      }
+      return moves;
+    }
+
+    function isKingInCheck(state, color) {
+      let kr = -1, kc = -1;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = state[r][c];
+          if (p && p.color === color && p.type === 'king') {
+            kr = r; kc = c;
+          }
+        }
+      }
+      if (kr === -1) return false;
+      const enemy = color === 'white' ? 'black' : 'white';
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = state[r][c];
+          if (p && p.color === enemy) {
+            const pm = getPseudoMoves(state, r, c);
+            if (pm.some(m => m.r === kr && m.c === kc)) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function getLegalMoves(r, c) {
+      const p = board[r][c];
+      if (!p) return [];
+      return getPseudoMoves(board, r, c).filter(m => {
+        const clone = board.map(row => row.slice());
+        clone[m.r][m.c] = clone[r][c];
+        clone[r][c] = null;
+        return !isKingInCheck(clone, p.color);
+      });
+    }
+
+    function hasAnyLegalMoves(color) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c] && board[r][c].color === color) {
+            if (getLegalMoves(r, c).length > 0) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function executeMove(fromR, fromC, toR, toC) {
+      const piece = board[fromR][fromC];
+      const captured = board[toR][toC];
+      const prevType = piece.type;
+      const prevMoved = piece.moved;
+      let promoted = false;
+
+      // Record undo history
+      moveHistory.push({
+        fromR, fromC, toR, toC,
+        pieceId: piece.id,
+        captured: captured || null,
+        prevType, prevMoved,
+        promoted: false
+      });
+
+      if (captured) {
+        lostCount[captured.color]++;
+        const capMesh = pieceMeshesMap.get(captured.id);
+        if (capMesh) {
+          scene.remove(capMesh);
+          pieceMeshesMap.delete(captured.id);
+        }
+        playStoneSound('capture');
+      } else {
+        playStoneSound('move');
+      }
+
+      board[toR][toC] = piece;
+      board[fromR][fromC] = null;
+      piece.moved = true;
+
+      // Pawn Promotion (auto-promote to Queen)
+      if (piece.type === 'pawn' && (toR === 0 || toR === 7)) {
+        piece.type = 'queen';
+        piece.variant = 'uxmal';
+        promoted = true;
+        moveHistory[moveHistory.length - 1].promoted = true;
+        const oldMesh = pieceMeshesMap.get(piece.id);
+        if (oldMesh) scene.remove(oldMesh);
+        spawnPieceMesh(piece, toR, toC);
+      } else {
+        const mesh = pieceMeshesMap.get(piece.id);
+        if (mesh) {
+          const pos = boardToWorld(toR, toC);
+          mesh.position.set(pos.x, 0.07, pos.z);
+        }
+      }
+
+      clearHighlights();
+      selectedSquare = null;
+      legalMoves = [];
+      turn = turn === 'white' ? 'black' : 'white';
+      updateLoreDrawer(piece, toR, toC);
+      updateHUD();
+    }
+
+    function undoMove() {
+      if (moveHistory.length === 0) return;
+      const last = moveHistory.pop();
+      const piece = board[last.toR][last.toC];
+
+      board[last.fromR][last.fromC] = piece;
+      board[last.toR][last.toC] = last.captured;
+      piece.moved = last.prevMoved;
+
+      if (last.promoted) {
+        piece.type = last.prevType;
+        const oldMesh = pieceMeshesMap.get(piece.id);
+        if (oldMesh) scene.remove(oldMesh);
+        spawnPieceMesh(piece, last.fromR, last.fromC);
+      } else {
+        const mesh = pieceMeshesMap.get(piece.id);
+        if (mesh) {
+          const pos = boardToWorld(last.fromR, last.fromC);
+          mesh.position.set(pos.x, 0.07, pos.z);
+        }
+      }
+
+      if (last.captured) {
+        lostCount[last.captured.color]--;
+        spawnPieceMesh(last.captured, last.toR, last.toC);
+      }
+
+      turn = turn === 'white' ? 'black' : 'white';
+      gameOver = false;
+      clearHighlights();
+      selectedSquare = null;
+      legalMoves = [];
+      document.getElementById('gameover-modal').classList.add('hidden');
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 9. UI, LORE DRAWER & HUD UPDATES
+    // =========================================================================
+    function updateLoreDrawer(piece, r, c) {
+      document.getElementById('lore-empty').classList.add('hidden');
+      document.getElementById('lore-content').classList.remove('hidden');
+
+      const sq = `${FILES[c]}${8 - r}`;
+      document.getElementById('lore-title').textContent = piece.monument;
+      document.getElementById('lore-side').textContent = piece.sideName;
+      document.getElementById('lore-side').className =
+        piece.color === 'white'
+          ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-amber-500/25 text-amber-200 border border-amber-400/40'
+          : 'px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-teal-500/25 text-teal-200 border border-teal-400/40';
+      document.getElementById('lore-rank').textContent = `${piece.rank} (${sq})`;
+      document.getElementById('lore-monument').textContent = piece.monument;
+      document.getElementById('lore-location').textContent = piece.location;
+      document.getElementById('lore-coords').textContent = piece.coords;
+      document.getElementById('lore-era').textContent = piece.era;
+      document.getElementById('lore-desc').textContent = piece.desc;
+    }
+
+    function updateHUD() {
+      const swatch = document.getElementById('turn-swatch');
+      const label = document.getElementById('turn-label');
+      const badge = document.getElementById('status-badge');
+
+      swatch.style.background = turn === 'white' ? '#e8e0d0' : '#2fa3a8';
+      label.textContent = turn === 'white' ? 'Bone & Gold to move' : 'Obsidian & Turquoise to move';
+
+      document.getElementById('lost-white').textContent = lostCount.white;
+      document.getElementById('lost-black').textContent = lostCount.black;
+
+      const inCheck = isKingInCheck(board, turn);
+      const anyMoves = hasAnyLegalMoves(turn);
+
+      if (inCheck) {
+        badge.classList.remove('hidden');
+        badge.textContent = anyMoves ? 'CHECK' : 'CHECKMATE';
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      if (!anyMoves) {
+        gameOver = true;
+        const winner = turn === 'white' ? 'Obsidian & Turquoise' : 'Bone & Gold';
+        document.getElementById('gameover-title').textContent = inCheck ? 'CHECKMATE' : 'STALEMATE';
+        document.getElementById('gameover-subtitle').textContent = inCheck
+          ? `${winner} claims the sacred board.`
+          : 'The ancient dynasties stand in balance.';
+        document.getElementById('gameover-modal').classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 10. RAYCASTING & POINTER INTERACTION
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      // Ignore drags
+      if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+      if (gameOver) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const interactables = [...tileMeshes, ...Array.from(pieceMeshesMap.values())];
+      const hits = raycaster.intersectObjects(interactables, true);
+      if (hits.length === 0) return;
+
+      const hit = hits[0].object;
+      let targetR = -1, targetC = -1;
+
+      if (hit.userData.type === 'tile') {
+        targetR = hit.userData.row;
+        targetC = hit.userData.col;
+      } else if (hit.userData.type === 'piece') {
+        const pid = hit.userData.pieceId;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (board[r][c] && board[r][c].id === pid) {
+              targetR = r; targetC = c;
+            }
+          }
+        }
+      }
+
+      if (targetR === -1) return;
+
+      // Check if clicking a legal move destination
+      if (selectedSquare && legalMoves.some(m => m.r === targetR && m.c === targetC)) {
+        executeMove(selectedSquare.r, selectedSquare.c, targetR, targetC);
+        return;
+      }
+
+      // Otherwise inspect / select piece
+      const clickedPiece = board[targetR][targetC];
+      if (clickedPiece) {
+        updateLoreDrawer(clickedPiece, targetR, targetC);
+        if (clickedPiece.color === turn) {
+          selectedSquare = { r: targetR, c: targetC };
+          legalMoves = getLegalMoves(targetR, targetC);
+          clearHighlights();
+          showHighlight(targetR, targetC, 'selected');
+          legalMoves.forEach(m => showHighlight(m.r, m.c, m.capture ? 'capture' : 'legal'));
+          playStoneSound('select');
+        } else {
+          clearHighlights();
+          selectedSquare = null;
+          legalMoves = [];
+        }
+      } else {
+        clearHighlights();
+        selectedSquare = null;
+        legalMoves = [];
+      }
+    });
+
+    // =========================================================================
+    // 11. CAMERA PRESETS & CONTROLS WIRING
+    // =========================================================================
+    let autoOrbit = false;
+    let camLerpTarget = null;
+
+    function setCameraPreset(preset) {
+      autoOrbit = false;
+      document.querySelectorAll('[data-cam]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cam === preset);
+      });
+      if (preset === 'white') {
+        camLerpTarget = new THREE.Vector3(0, 10.5, 13.0);
+      } else if (preset === 'black') {
+        camLerpTarget = new THREE.Vector3(0, 10.5, -13.0);
+      } else if (preset === 'top') {
+        camLerpTarget = new THREE.Vector3(0, 16.5, 0.01);
+      } else if (preset === 'orbit') {
+        autoOrbit = true;
+        camLerpTarget = null;
+      }
+    }
+
+    document.querySelectorAll('[data-cam]').forEach(btn => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+    document.getElementById('btn-undo').addEventListener('click', undoMove);
+    document.getElementById('btn-reset').addEventListener('click', initGame);
+    document.getElementById('gameover-reset-btn').addEventListener('click', initGame);
+
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      e.target.textContent = soundEnabled ? 'SFX: On' : 'SFX: Off';
+    });
+
+    document.getElementById('toggle-lore-btn').addEventListener('click', () => {
+      document.getElementById('lore-drawer').classList.add('hidden');
+      document.getElementById('reopen-lore-btn').classList.remove('hidden');
+    });
+    document.getElementById('reopen-lore-btn').addEventListener('click', () => {
+      document.getElementById('lore-drawer').classList.remove('hidden');
+      document.getElementById('reopen-lore-btn').classList.add('hidden');
+    });
+
+    // Resize handler
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Animation loop
+    function animate() {
+      requestAnimationFrame(animate);
+      if (autoOrbit) {
+        const t = Date.now() * 0.00025;
+        camera.position.x = Math.sin(t) * 14.5;
+        camera.position.z = Math.cos(t) * 14.5;
+        camera.position.y = 9.5 + Math.sin(t * 2) * 1.2;
+      } else if (camLerpTarget) {
+        camera.position.lerp(camLerpTarget, 0.07);
+        if (camera.position.distanceTo(camLerpTarget) < 0.08) {
+          camLerpTarget = null;
+        }
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Boot on window load
+    window.onload = function () {
+      initGame();
+      animate();
+    };
+  </script>
+</body>
+</html>
